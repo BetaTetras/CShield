@@ -1,3 +1,8 @@
+#ifndef _WIN32
+    #define _DEFAULT_SOURCE
+#endif
+
+
 #include <stdio.h>
 #include <stdint.h> 
 #include <stdlib.h>
@@ -223,6 +228,26 @@ int bt_strii(char* str,char* part){
             if(part_c >= 'a' && part_c <= 'z'){
                 part_c = part_c - 32;
             }
+            // Minuscules accentuées : en UTF-8, "é" = 0xC3 0xA9 et "É" = 0xC3 0x89 (0xB7 = "÷", pas une lettre)
+            if(index > 0 && (unsigned char)str[index-1] == 0xC3){
+                unsigned char u = (unsigned char)str_c;
+                if(u >= 0xA0 && u <= 0xBE && u != 0xB7){
+                    str_c = str_c - 32;
+                }
+            }
+            if(j > 0 && (unsigned char)part[j-1] == 0xC3){
+                unsigned char u = (unsigned char)part_c;
+                if(u >= 0xA0 && u <= 0xBE && u != 0xB7){
+                    part_c = part_c - 32;
+                }
+            }
+            // "œ" = 0xC5 0x93 et "Œ" = 0xC5 0x92
+            if(index > 0 && (unsigned char)str[index-1] == 0xC5 && (unsigned char)str_c == 0x93){
+                str_c = str_c - 1;
+            }
+            if(j > 0 && (unsigned char)part[j-1] == 0xC5 && (unsigned char)part_c == 0x93){
+                part_c = part_c - 1;
+            }
 
             if(str_c == part_c){
                 combo++;
@@ -344,6 +369,11 @@ int getGenParam(GenParameter* p){
     }
 
     JsonValue* generator_obj = &conf.value.object->listeOfPair[indexor].value;
+    if(generator_obj->type != JSON_OBJECT){
+        freeValue(conf);
+        LOG_ERROR("conf.json altered or corrupted, value of 'generator' is not an object");
+        return 1;
+    }
     size_t indexLenght = getIndexFromObjectWithKey(generator_obj->value.object,"length");
     if(indexLenght == (size_t)-1){
         freeValue(conf);
@@ -433,7 +463,7 @@ int getErrorLogPath(char** dest){
         return 1;
     }
 
-    snprintf(confPath,512,"%s/UNSTABLE/log/error.log",projectRoot);
+    snprintf(confPath,512,"%s/log/error.log",projectRoot);
     free(projectRoot);
     *dest = confPath;
     return 0;
@@ -540,6 +570,12 @@ int vaultAreadyCreated(const char* selectedName){
         return -1;
     }
 
+    if(conf.value.object->listeOfPair[indexPath].value.type != JSON_STRING){
+        free(vaultsPath);
+        freeValue(conf);
+        LOG_ERROR("conf.json altered or corrupted, value from 'vaults_dir_path' is not an string    ");
+        return -1;
+    }
     state = bt_strcpy(&vaultsPath,conf.value.object->listeOfPair[indexPath].value.value.string);
     if(state){
         free(vaultsPath);
@@ -612,39 +648,40 @@ int parseVaultName(char** dest, const char* src){
     return 0;
 }
 
+// Dossier de CShield = dossier de l'exécutable.
+// Pas de LOG_ERROR ici : bt_logError appelle cette fonction (boucle infinie). Les appelants logguent.
 int getCShieldDir(char** pathDest){
     if(pathDest == NULL){
-        LOG_ERROR("Corrupted pointer (pathDest == NULL)");
         return 1;
     }
 
-    const char* base = NULL;
+    char exe[4096];
     #ifdef _WIN32
-        base = getenv("APPDATA");
-    #elif defined(__linux__)
-        base = getenv("HOME");
+        DWORD len = GetModuleFileNameA(NULL,exe,sizeof(exe));
+        if(len == 0 || len >= sizeof(exe)){
+            return 1;
+        }
+    #else
+        ssize_t len = readlink("/proc/self/exe",exe,sizeof(exe) - 1);
+        if(len <= 0){
+            return 1;
+        }
     #endif
-    if(base == NULL){
-        LOG_ERROR("Environment variable not found or OS not recognized (APPDATA / HOME)");
+    exe[len] = '\0';
+    bt_strrc(exe,'\\','/');
+
+    // On coupe au dernier '/' pour ne garder que le dossier
+    size_t fin = 0;
+    for(size_t i=0;exe[i] != '\0';i++){
+        if(exe[i] == '/'){
+            fin = i;
+        }
+    }
+    if(fin == 0){
         return 1;
     }
 
-    size_t size = bt_strlen(base) + bt_strlen("/CShield") + 1;
-    char* tmp = calloc(size,sizeof(char));
-    if(tmp == NULL){
-        LOG_ERROR("Error while allocating memory (tmp calloc)");
-        return 1;
-    }
-
-    snprintf(tmp,size,"%s/CShield",base);
-
-    free(*pathDest);
-    *pathDest = tmp;
-    if(bt_strrc(*pathDest,'\\','/')){
-        LOG_ERROR("Error while standardizing path (bt_strrc(*pathDest,'\\','/'))");
-        return 1;
-    }
-    return 0;
+    return bt_strcpybxy(pathDest,exe,0,fin - 1);
 }
 
 double getVersionCShield(void){
@@ -659,6 +696,13 @@ double getVersionCShield(void){
         freeValue(conf);
         return -1;
     }
+    
+    if(conf.value.object->listeOfPair[versionIndex].value.type != JSON_DECIMAL){
+        LOG_ERROR("conf.json altered or corrupted, value of 'version' is not a decimal");
+        freeValue(conf);
+        return -1;
+    }
+
     double version = conf.value.object->listeOfPair[versionIndex].value.value.decimal;
     freeValue(conf);
     return version;
@@ -1086,7 +1130,7 @@ int initNewBlankVault(char* nomVault){
         return 1;
     }
     // Nom invalide : vide, commence par '.', ou contient un caractère de chemin / interdit sous Windows
-    if(nomVault[0] == '\0' || nomVault[0] == '.' || bt_strpbrk(nomVault,"/\\:*?'<>|") != -1){
+    if(nomVault[0] == '\0' || nomVault[0] == '.' || bt_strpbrk(nomVault,"/\\:*?\"<>|") != -1){
         return 2;
     }
     if(vaultAreadyCreated(nomVault) == 1){
@@ -1283,8 +1327,8 @@ int convertARGV(char* argv[],size_t argc){
                 nukeString(*dest, size + 1);
                 free(*dest);
                 *dest = NULL;
-                LOG_ERROR("Input canceled by the user (Ctrl+C)");
-                return 1;
+                putchar('\n');
+                return 3;
             } else if (uc >= 32 && uc != 127) { // Tout caractère affichable, accents compris
                 len_mdp ++;
                 size ++ ;
@@ -1470,6 +1514,10 @@ int convertARGV(char* argv[],size_t argc){
                 break;                      
             } else if (uc == 8 || uc == 127) { // Backspace
                 if(len_mdp > 0){
+                    // Un accent fait plusieurs octets en UTF-8 : on retire d'abord ses octets de suite (10xxxxxx)
+                    while(len_mdp > 1 && ((unsigned char)(*dest)[len_mdp-1] & 0xC0) == 0x80){
+                        len_mdp --;
+                    }
                     fputs("\b \b", stdout);
                     fflush(stdout);
                     len_mdp --;
@@ -1479,9 +1527,27 @@ int convertARGV(char* argv[],size_t argc){
                 nukeString(*dest, size + 1);
                 free(*dest);
                 *dest = NULL;
-                LOG_ERROR("Input canceled by the user (Ctrl+C)");
-                return 1;
-            } else if (32 <= uc && uc <= 126) {
+                putchar('\n');
+                return 3;
+            } else if (uc == 27) { // Flèches, Suppr, F1... envoient 27 suivi d'autres octets : on les jette
+                // read() n'attend plus que 0,1 s, pour que la touche Échap seule ne bloque pas la saisie
+                nouveau.c_cc[VMIN] = 0;
+                nouveau.c_cc[VTIME] = 1;
+                tcsetattr(STDIN_FILENO, TCSANOW, &nouveau);
+                if(read(STDIN_FILENO, &c, 1) == 1){
+                    if(c == '[' || c == 'O'){
+                        // La séquence finit au premier octet entre '@' et '~' ('[' exclu : F1 en console envoie 27 [ [ A)
+                        while(read(STDIN_FILENO, &c, 1) == 1){
+                            if(c >= '@' && c <= '~' && c != '['){
+                                break;
+                            }
+                        }
+                    }
+                }
+                nouveau.c_cc[VMIN] = 1;
+                nouveau.c_cc[VTIME] = 0;
+                tcsetattr(STDIN_FILENO, TCSANOW, &nouveau);
+            } else if (uc >= 32) { // Tout caractère affichable, accents compris (127 est traité au-dessus)
                 len_mdp ++;
                 size ++ ;
                 tmp = realloc(*dest,size+1);
@@ -1495,8 +1561,10 @@ int convertARGV(char* argv[],size_t argc){
                 }
                 *dest = tmp;
                 (*dest)[len_mdp-1] = uc;
-                putchar('*');
-                fflush(stdout);
+                if((uc & 0xC0) != 0x80){ // Une seule étoile par caractère, même sur plusieurs octets
+                    putchar('*');
+                    fflush(stdout);
+                }
             }
         }
 

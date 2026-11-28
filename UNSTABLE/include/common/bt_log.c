@@ -17,31 +17,16 @@
 
 // Ne jamais appeler LOG_ERROR depuis bt_strcpy / bt_strcat / bt_strlen : bt_logError les utilise (boucle infinie).
 void bt_logError(const char* file,int line,const char* func,const char* reason){
-    const char* base = NULL;
-    #ifdef _WIN32
-        base = getenv("APPDATA");
-    #elif defined(__linux__)
-        base = getenv("HOME");
-    #endif
-    if(base == NULL){
-        return;
-    }
-
     char* path = NULL;
-    if(bt_strcpy(&path,base) || bt_strcat(&path,"/CShield/UNSTABLE/log/error.log")){
+    if(getCShieldDir(&path) || bt_strcat(&path,"/log")){
         free(path);
         return;
     }
-
-    // Crée CShield/, UNSTABLE/ et log/ s'ils n'existent pas (l'erreur "existe déjà" est ignorée)
-    for(size_t i = bt_strlen(base) + 1; path[i] != '\0'; i++){
-        if(path[i] == '/'){
-            path[i] = '\0';
-            MKDIR(path);
-            path[i] = '/';
-        }
+    MKDIR(path);    // crée log/ s'il n'existe pas
+    if(bt_strcat(&path,"/error.log")){
+        free(path);
+        return;
     }
-
     FILE* log_f = fopen(path, "a");
     free(path);
     if(log_f == NULL){
