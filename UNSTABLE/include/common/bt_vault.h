@@ -1,0 +1,20 @@
+#ifndef BT_VAULT_H
+#define BT_VAULT_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+// Crée <dossier des vaults>/<nomVault>.cshield contenant un vault vide (JSON en clair : à chiffrer ensuite avec AES_GCM_Encrypt_File).
+// Ne remplace jamais un vault existant. Renvoie 0 si créé, 1 en cas d'erreur interne,
+// 2 si le nom est invalide (vide, commence par '.', contient / \ : * ? " < > |), 3 si ce vault existe déjà.
+int initNewBlankVault(char* nomVault);
+int vaultAreadyCreated(const char* selectedName);
+int getVaultPathFromName(char** destPath,const char* vaultName);
+int parseVaultName(char** dest,const char* src);
+int readVault(uint8_t** dest,size_t* size,const char* path);
+int writeVault(const uint8_t* src,const size_t size,const char* path);
+int getAllVaultNameAndSize(char*** dest,size_t** sizes,size_t* numberOfSize);
+int getSizeFromPath(char* path,size_t* dest);
+int isFileOpenable(char* path);
+
+#endif

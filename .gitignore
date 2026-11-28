@@ -16,6 +16,8 @@
 /UNSTABLE/log/*
 !/UNSTABLE/log/.gitkeep
 *.log
+# Configuration propre à chaque machine (une par version, créée par le setup)
+.config/
 
 # ── Notes et essais perso ────────────────────────────────────
 /UNSTABLE/.dev/

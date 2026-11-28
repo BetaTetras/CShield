@@ -14,7 +14,12 @@ endif
 BUILD = build
 CLI   = cshield$(EXE)
 
-LIB_OBJ = $(BUILD)/cson.o $(BUILD)/AES.o $(BUILD)/bt_utils.o $(BUILD)/bt_log.o $(BUILD)/bt_api.o $(BUILD)/bt_printf.o
+# Les fichiers include/common/bt_<nom>.c : pour en ajouter un, mettre son nom ici
+COMMON  = string memory conf vault input pwdgen log api printf
+# Un header modifié recompile tout ce qui peut l'inclure
+HEADERS = $(wildcard include/common/*.h) include/CSON/cson.h
+
+LIB_OBJ = $(BUILD)/cson.o $(BUILD)/AES.o $(COMMON:%=$(BUILD)/bt_%.o)
 CLI_OBJ = $(BUILD)/cli.o
 
 all: $(CLI)
@@ -22,25 +27,16 @@ all: $(CLI)
 $(CLI): $(CLI_OBJ) $(LIB_OBJ)
 	$(CC) $^ -o $@ $(LDLIBS)
 
-$(BUILD)/cli.o: src/CLI/cli.c include/CSON/cson.h include/AES-256-GCM/AES.h include/common/bt_utils.h include/common/bt_printf.h include/common/bt_api.h | $(BUILD)
+$(BUILD)/cli.o: src/CLI/cli.c include/AES-256-GCM/AES.h $(HEADERS) | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/cson.o: include/CSON/cson.c include/CSON/cson.h include/common/bt_utils.h | $(BUILD)
+$(BUILD)/cson.o: include/CSON/cson.c include/CSON/cson.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/AES.o: include/AES-256-GCM/AES.c include/AES-256-GCM/AES.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/bt_utils.o: include/common/bt_utils.c include/common/bt_utils.h include/common/bt_log.h | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
-
-$(BUILD)/bt_log.o: include/common/bt_log.c include/common/bt_log.h include/common/bt_utils.h | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
-
-$(BUILD)/bt_api.o: include/common/bt_api.c include/common/bt_api.h include/common/bt_utils.h include/common/bt_log.h include/CSON/cson.h | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
-
-$(BUILD)/bt_printf.o: include/common/bt_printf.c include/common/bt_printf.h include/common/bt_utils.h include/common/bt_log.h | $(BUILD)
+$(BUILD)/bt_%.o: include/common/bt_%.c $(HEADERS) | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD):
