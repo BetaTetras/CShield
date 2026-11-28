@@ -109,7 +109,7 @@ void bt_freeCShieldAppInfo(CShieldAppInfo* info);
 void nukeString(char* str,size_t size);
 void uint8_tToZero(uint8_t* p_uint8_t,size_t size);   // définie dans AES.c (non déclarée dans AES.h upstream)
 
-int bt_fgetss(char** dest);
+int bt_fgetss(char** dest);   // saisie masquée : 0 si OK, 1 en cas d'erreur, 2 si vide, 3 si annulée (Ctrl+C)
 int bt_pwdGen(char** dest,GenParameter p);
 
 #endif

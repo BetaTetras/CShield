@@ -1,5 +1,10 @@
+// Sous Linux : fait déclarer gmtime_r malgré -std=c11 (doit rester avant les #include)
+#ifndef _WIN32
+    #define _DEFAULT_SOURCE
+#endif
+
 #include <stdio.h>
-#include <stdint.h> 
+#include <stdint.h>
 #include <stdlib.h>
 #include <stdarg.h>
 #include <dirent.h>

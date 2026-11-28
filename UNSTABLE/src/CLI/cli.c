@@ -9,13 +9,7 @@
 #include "../../include/common/bt_api.h"
 #include "../../include/common/bt_log.h"
 
-// Chemin réel de error.log (voir bt_log.c) : %APPDATA% sous Windows, $HOME sous Linux.
-// Ce texte passe dans print_ERR (format printf) : le % de %APPDATA% doit être doublé.
-#ifdef _WIN32
-    #define ERR_SYSTEM_MSG "Error system, reason is inside '%%APPDATA%%\\CShield\\UNSTABLE\\log\\error.log'"
-#else
-    #define ERR_SYSTEM_MSG "Error system, reason is inside '~/CShield/UNSTABLE/log/error.log'"
-#endif
+#define ERR_SYSTEM_MSG "Error system, reason is inside 'log/error.log' (CShield folder)"
 
 typedef enum {
     crt,
@@ -80,8 +74,31 @@ int main(int argc, char *argv[]) {
     }else{
         print_WRN("Methode '%s' non-existant...",argv[1]);
         printf("\n");
-        print_INF("You can check command with 'cshild --help'");
+        print_INF("You can check command with 'cshield --help'");
         return 1;
+    }
+
+    // Sans conf.json le setup n'a pas été fait ; un conf.json illisible n'est jamais écrasé, seulement signalé.
+    // --help, --version et --info (m == inf) marchent sans conf : la future commande de setup devra aussi être exclue.
+    if(m != inf){
+        char* confPath = NULL;
+        if(getConfPath(&confPath)){
+            print_ERR(ERR_SYSTEM_MSG);
+            return 1;
+        }
+        if(isFileOpenable(confPath) == 0){
+            print_ERR("No config found : %s",confPath);
+            free(confPath);
+            return 1;
+        }
+        JsonValue conf;
+        if(getConf(&conf)){
+            print_ERR("Invalid config : %s",confPath);
+            free(confPath);
+            return 1;
+        }
+        freeValue(conf);
+        free(confPath);
     }
 
     switch (m){
@@ -118,7 +135,11 @@ int main(int argc, char *argv[]) {
             bt_deepFree(e.nbOfTags,(void**)e.tags);
             return 1;
         }else if(state != 0){
-            print_WRN("The entered password is empty");
+            if(state == 3){
+                print_INF("Action canceled");
+            }else{
+                print_WRN("The entered password is empty");
+            }
             bt_deepFree(e.nbOfTags,(void**)e.tags);
             return 1;
         }
@@ -182,7 +203,11 @@ int main(int argc, char *argv[]) {
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
                 return 1;
             }else if(state != 0){
-                print_WRN("The entered password is empty");
+                if(state == 3){
+                    print_INF("Action canceled");
+                }else{
+                    print_WRN("The entered password is empty");
+                }
                 uint8_tToZero(b_encryptedVault,size_encryptedVault);
                 uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -211,7 +236,11 @@ int main(int argc, char *argv[]) {
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
                 return 1;
             }else if(state != 0){
-                print_WRN("The entered password is empty");
+                if(state == 3){
+                    print_INF("Action canceled");
+                }else{
+                    print_WRN("The entered password is empty");
+                }
                 uint8_tToZero(b_encryptedVault,size_encryptedVault);
                 uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -263,7 +292,11 @@ int main(int argc, char *argv[]) {
                 }
                 state = bt_pwdGen(&e.pwd,p);
                 if(state == 1){
-                    print_ERR(ERR_SYSTEM_MSG);
+                    if(!p.uppercase && !p.lowercase && !p.digits && !p.symbols){
+                        print_WRN("No character set enabled in conf.json, nothing to generate");
+                    }else{
+                        print_ERR(ERR_SYSTEM_MSG);
+                    }
                     uint8_tToZero(b_encryptedVault,size_encryptedVault);
                     uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
                     nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -455,7 +488,11 @@ int main(int argc, char *argv[]) {
             bt_deepFree(e.nbOfTags,(void**)e.tags);
             return 1;
         }else if(state != 0){
-            print_WRN("The entered password is empty");
+            if(state == 3){
+                print_INF("Action canceled");
+            }else{
+                print_WRN("The entered password is empty");
+            }
             bt_deepFree(e.nbOfTags,(void**)e.tags);
             return 1;
         }
@@ -667,7 +704,11 @@ int main(int argc, char *argv[]) {
             bt_deepFree(e.nbOfTags,(void**)e.tags);
             return 1;
         }else if(state != 0){
-            print_WRN("The entered password is empty");
+            if(state == 3){
+                print_INF("Action canceled");
+            }else{
+                print_WRN("The entered password is empty");
+            }
             bt_deepFree(e.nbOfTags,(void**)e.tags);
             return 1;
         }
@@ -731,7 +772,11 @@ int main(int argc, char *argv[]) {
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
                 return 1;
             }else if(state != 0){
-                print_WRN("The entered password is empty");
+                if(state == 3){
+                    print_INF("Action canceled");
+                }else{
+                    print_WRN("The entered password is empty");
+                }
                 uint8_tToZero(b_encryptedVault,size_encryptedVault);
                 uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -760,7 +805,11 @@ int main(int argc, char *argv[]) {
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
                 return 1;
             }else if(state != 0){
-                print_WRN("The entered password is empty");
+                if(state == 3){
+                    print_INF("Action canceled");
+                }else{
+                    print_WRN("The entered password is empty");
+                }
                 uint8_tToZero(b_encryptedVault,size_encryptedVault);
                 uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -941,7 +990,11 @@ int main(int argc, char *argv[]) {
             bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
             return 1;
         }else if(state != 0){
-            print_WRN("The entered password is empty");
+            if(state == 3){
+                print_INF("Action canceled");
+            }else{
+                print_WRN("The entered password is empty");
+            }
             bt_deepFree(e.nbOfTags,(void**)e.tags);
             bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
             return 1;
@@ -1253,6 +1306,9 @@ int main(int argc, char *argv[]) {
 
         printf("  %s\n\n",generatedString);
 
+        nukeString(generatedString,bt_strlen(generatedString));
+        free(generatedString);
+
         break;
     }
     case mng:{
@@ -1265,7 +1321,8 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
 
-            // Le chemin est récupéré AVANT la création : s'il échoue, aucun fichier n'est créé
+            // Le nom est vérifié avant de demander le mot de passe, le fichier n'est créé qu'après :
+            // une saisie interrompue ne laisse aucun vault vide sur le disque
             char* pathNewVault = NULL;
             state = getVaultPathFromName(&pathNewVault,argv[2]);
             if(state == 1){
@@ -1273,16 +1330,17 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
 
-            state = initNewBlankVault(argv[2]);
-            if(state == 1){
-                print_ERR(ERR_SYSTEM_MSG);
-                free(pathNewVault);
-                return 1;
-            }else if(state == 2){
+            if(argv[2][0] == '\0' || argv[2][0] == '.' || bt_strpbrk(argv[2],"/\\:*?\"<>|") != -1){
                 print_WRN("Invalid name: empty, start with '.' or contain path char / forbidden under Windows");
                 free(pathNewVault);
                 return 1;
-            }else if(state == 3){
+            }
+            if(vaultAreadyCreated(argv[2]) == -1){
+                print_WRN("Vaults folder not accessible, check 'vaults_dir_path' in conf.json");
+                free(pathNewVault);
+                return 1;
+            }
+            if(isFileOpenable(pathNewVault)){
                 print_WRN("Vault '%s' already exists",displayName);
                 free(pathNewVault);
                 return 1;
@@ -1295,12 +1353,14 @@ int main(int argc, char *argv[]) {
             state = bt_fgetss(&vaultPWD);
             if(state == 1){
                 print_ERR(ERR_SYSTEM_MSG);
-                remove(pathNewVault);
                 free(pathNewVault);
                 return 1;
             }else if(state != 0){
-                print_WRN("The entered password is empty");
-                remove(pathNewVault);
+                if(state == 3){
+                    print_INF("Action canceled");
+                }else{
+                    print_WRN("The entered password is empty");
+                }
                 free(pathNewVault);
                 return 1;
             }
@@ -1308,14 +1368,16 @@ int main(int argc, char *argv[]) {
             state = bt_fgetss(&buffer);
             if(state == 1){
                 print_ERR(ERR_SYSTEM_MSG);
-                remove(pathNewVault);
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
                 free(vaultPWD);
                 free(pathNewVault);
                 return 1;
             }else if(state != 0){
-                print_WRN("The entered password is empty");
-                remove(pathNewVault);
+                if(state == 3){
+                    print_INF("Action canceled");
+                }else{
+                    print_WRN("The entered password is empty");
+                }
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
                 free(vaultPWD);
                 free(pathNewVault);
@@ -1324,7 +1386,6 @@ int main(int argc, char *argv[]) {
 
             if(bt_strcmp(vaultPWD,buffer) != 0){
                 print_WRN("The two password are not the same");
-                remove(pathNewVault);
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
                 nukeString(buffer,bt_strlen(buffer));
                 free(vaultPWD);
@@ -1334,6 +1395,27 @@ int main(int argc, char *argv[]) {
             }
             nukeString(buffer,bt_strlen(buffer));
             free(buffer);
+
+            state = initNewBlankVault(argv[2]);
+            if(state == 1){
+                print_ERR(ERR_SYSTEM_MSG);
+                nukeString(vaultPWD,bt_strlen(vaultPWD));
+                free(vaultPWD);
+                free(pathNewVault);
+                return 1;
+            }else if(state == 2){
+                print_WRN("Invalid name: empty, start with '.' or contain path char / forbidden under Windows");
+                nukeString(vaultPWD,bt_strlen(vaultPWD));
+                free(vaultPWD);
+                free(pathNewVault);
+                return 1;
+            }else if(state == 3){
+                print_WRN("Vault '%s' already exists",displayName);
+                nukeString(vaultPWD,bt_strlen(vaultPWD));
+                free(vaultPWD);
+                free(pathNewVault);
+                return 1;
+            }
 
             state = AES_GCM_Encrypt_File(pathNewVault,vaultPWD);
             if(AES_GCM_Encrypt_returnCodeHandler(state)){
@@ -1381,6 +1463,9 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
 
+            bt_deepFree(numberOfVault,(void**)listeOfVaultName);
+            free(listeOfVaultSize);
+
             break;
         }else if(bt_strcmp(argv[1],"password") == 0){
             // 1. On vérifie que le nombre de param est correcte
@@ -1420,7 +1505,11 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 return 1;
             }else if(state != 0){
-                print_WRN("The entered password is empty");
+                if(state == 3){
+                    print_INF("Action canceled");
+                }else{
+                    print_WRN("The entered password is empty");
+                }
                 free(vaultPath);
                 return 1;
             }
@@ -1484,7 +1573,11 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 return 1;
             }else if(state != 0){
-                print_WRN("The entered password is empty");
+                if(state == 3){
+                    print_INF("Action canceled");
+                }else{
+                    print_WRN("The entered password is empty");
+                }
                 uint8_tToZero(vault_Encrypted_b,vault_Encrypted_b_size);
                 free(vault_Encrypted_b);
                 uint8_tToZero(vault_Decrypted_b,vault_Decrypted_b_size);
@@ -1505,7 +1598,11 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 return 1;
             }else if(state != 0){
-                print_WRN("The entered password is empty");
+                if(state == 3){
+                    print_INF("Action canceled");
+                }else{
+                    print_WRN("The entered password is empty");
+                }
                 uint8_tToZero(vault_Encrypted_b,vault_Encrypted_b_size);
                 free(vault_Encrypted_b);
                 uint8_tToZero(vault_Decrypted_b,vault_Decrypted_b_size);
@@ -1743,7 +1840,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
 
     for(int i=3;i<argc;i++){
         if(isOneOfThemEqual(argv[i],2,"--app","-a")){
-            if(i+1 >= argc || argv[i+1][0] == '-'){
+            if(i+1 >= argc || argv[i+1][0] == '-' || argv[i+1][0] == '\0' ){
                 // Il manque l'app dans la commande
                 print_WRN("App name missing after app balise");
                 bt_deepFree(numOfTags, (void**)tags);
@@ -1764,11 +1861,13 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
             if(m == mdf){
                 if(paramNewApp == 1){
                     print_WRN("The parameter '--id' is useless when changing the name of an app");
-                    i++;
+                    if(i+1 < argc && !isFlag(argv[i+1])){
+                        i++;
+                    }
                     continue;
                 }
             }
-            if(i+1 >= argc || argv[i+1][0] == '-'){
+            if(i+1 >= argc || argv[i+1][0] == '-' || argv[i+1][0] == '\0' ){
                 // Il manque l'id dans la commande
                 print_WRN("ID name missing after ID balise");
                 bt_deepFree(numOfTags, (void**)tags);
@@ -1984,6 +2083,12 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
             // Allocation de tout les tags
             size_t indexTags = 0;
             for(size_t j=0;j<numOfTags;j++){
+                if(argv[i+1+j][0] == '\0'){
+                    print_WRN("Empty tag");
+                    bt_deepFree(numOfTags-containOperator, (void**)tags);
+                    bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                    return 1;
+                }
                 if(isOneOfThemEqual(argv[i+1+j],2,"--and","--or")){
                     continue;
                 }else{
@@ -2177,7 +2282,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
             e->history = 1;
         }else if(m == mdf){
             if(isOneOfThemEqual(argv[i],2,"--new-app","-na")){
-                if(i+1 >= argc || argv[i+1][0] == '-'){
+                if(i+1 >= argc || argv[i+1][0] == '-' || argv[i+1][0] == '\0'){
                     // Il manque le nom de la nouvelle app
                     print_WRN("App name missing after new app name balise");
                     bt_deepFree(numOfTags, (void**)tags);
@@ -2200,7 +2305,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                 e->newAppName = argv[i+1];
                 i++;
             }else if(isOneOfThemEqual(argv[i],2,"--new-id","-ni")){
-                if(i+1 >= argc || argv[i+1][0] == '-'){
+                if(i+1 >= argc || argv[i+1][0] == '-' || argv[i+1][0] == '\0'){
                     // Il manque le nouvel ID dans la commande
                     print_WRN("ID missing after new ID name balise");
                     bt_deepFree(numOfTags, (void**)tags);

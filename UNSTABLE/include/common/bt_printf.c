@@ -1840,8 +1840,8 @@ int bt_printHelp(){
     printf_RGB(96,165,250,"  %-15s%-6s","--length","-len");printf_RGB(148,163,184,"Password length (generate only)");printf("\n");
     printf_RGB(96,165,250,"  %-15s%-6s","--uppercase","-up");printf_RGB(148,163,184,"Toggle A-Z (generate only)");printf("\n");
     printf_RGB(96,165,250,"  %-15s%-6s","--lowercase","-low");printf_RGB(148,163,184,"Toggle a-z (generate only)");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--digits","-dig");printf_RGB(148,163,184,"Use 0-9 (generate only)");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--symbols","-sym");printf_RGB(148,163,184,"Use symbols (generate only)");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--digits","-dig");printf_RGB(148,163,184,"Toggle 0-9 (generate only)");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--symbols","-sym");printf_RGB(148,163,184,"Toggle symbols (generate only)");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
     printf_RGB(148,163,184,"  Examples");printf("\n");
     printf_RGB(74,222,128,"  cshield crt perso --app Google --id main --tags mail perso");printf("\n");
@@ -1853,7 +1853,7 @@ int bt_printHelp(){
     printf_RGB(74,222,128,"  cshield shw perso --app Google --id main --history");printf("\n");
     printf_RGB(74,222,128,"  cshield shw perso --tags mail perso --or");printf("\n");
     printf_RGB(74,222,128,"  cshield shw perso --search server");printf("\n");
-    printf_RGB(74,222,128,"  cshield gen --length 24 --symbols");printf("\n");
+    printf_RGB(74,222,128,"  cshield gen --length 24");printf("\n");
     printf_RGB(74,222,128,"  cshield vaults");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
     print_INF("Deleting without --id removes ALL entries of the application");
