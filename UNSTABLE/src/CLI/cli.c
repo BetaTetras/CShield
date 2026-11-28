@@ -87,8 +87,7 @@ int main(int argc, char *argv[]) {
             return 1;
         }
         if(isFileOpenable(confPath) == 0){
-            print_ERR("No config found : %s",confPath);
-            free(confPath);
+            // setup
             return 1;
         }
         JsonValue conf;
