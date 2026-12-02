@@ -14,6 +14,7 @@ typedef struct{
 }GenParameter;
 
 typedef struct {
+    char* vault;
     char* app;
     char* id;
     char* pwd;

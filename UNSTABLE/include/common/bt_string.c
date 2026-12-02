@@ -298,18 +298,20 @@ int isOneOfThemEqual(const char* str,size_t nbrOfElement,...){
     return res; 
 }
 
+// Windows-1252, octets 0x80 à 0x9F : les seuls dont le numéro Unicode n'est pas leur valeur
+static const unsigned short cp1252_table[32] = {
+    0x20AC,0x0081,0x201A,0x0192,0x201E,0x2026,0x2020,0x2021,
+    0x02C6,0x2030,0x0160,0x2039,0x0152,0x008D,0x017D,0x008F,
+    0x0090,0x2018,0x2019,0x201C,0x201D,0x2022,0x2013,0x2014,
+    0x02DC,0x2122,0x0161,0x203A,0x0153,0x009D,0x017E,0x0178
+};
+
 int bt_cp1252ToUtf8(char** dest,const char* src){
     if(dest == NULL || src == NULL){
         LOG_ERROR("Corrupted pointer (dest == NULL || src == NULL)");
         return 1;
     }
-    // 0x80 à 0x9F : les seuls octets dont le numéro Unicode n'est pas leur valeur
-    static const unsigned short table[32] = {
-        0x20AC,0x0081,0x201A,0x0192,0x201E,0x2026,0x2020,0x2021,
-        0x02C6,0x2030,0x0160,0x2039,0x0152,0x008D,0x017D,0x008F,
-        0x0090,0x2018,0x2019,0x201C,0x201D,0x2022,0x2013,0x2014,
-        0x02DC,0x2122,0x0161,0x203A,0x0153,0x009D,0x017E,0x0178
-    };
+    const unsigned short* table = cp1252_table;
 
     size_t len = bt_strlen(src);
     char* out = malloc(3 * len + 1);    // au pire 3 octets par caractère
@@ -341,8 +343,82 @@ int bt_cp1252ToUtf8(char** dest,const char* src){
     return 0;
 }
 
+// Inverse de bt_cp1252ToUtf8 : sert à retrouver le nom d'un fichier sous Windows (noms en Windows-1252 sur le disque).
+// 0 si OK, 1 si erreur système, 2 si src n'est pas de l'UTF-8 valide ou contient un caractère absent de Windows-1252 (émoji...)
+int bt_utf8ToCp1252(char** dest,const char* src){
+    if(dest == NULL || src == NULL){
+        LOG_ERROR("Corrupted pointer (dest == NULL || src == NULL)");
+        return 1;
+    }
+
+    size_t len = bt_strlen(src);
+    char* out = malloc(len + 1);    // 1 octet par caractère, jamais plus que l'UTF-8
+    if(out == NULL){
+        LOG_ERROR("Error while allocating memory (out = malloc)");
+        return 1;
+    }
+
+    size_t i = 0;
+    size_t j = 0;
+    while(i < len){
+        unsigned char c = (unsigned char)src[i];
+        unsigned int code;
+        size_t nbOctets;
+        if(c < 0x80){
+            code = c;
+            nbOctets = 1;
+        }else if((c & 0xE0) == 0xC0){
+            code = c & 0x1F;
+            nbOctets = 2;
+        }else if((c & 0xF0) == 0xE0){
+            code = c & 0x0F;
+            nbOctets = 3;
+        }else{
+            // 4 octets (émojis) ou octet invalide : rien d'équivalent en Windows-1252
+            free(out);
+            return 2;
+        }
+        if(i + nbOctets > len){
+            free(out);
+            return 2;
+        }
+        for(size_t k=1;k<nbOctets;k++){
+            unsigned char suite = (unsigned char)src[i+k];
+            if((suite & 0xC0) != 0x80){
+                free(out);
+                return 2;
+            }
+            code = (code << 6) | (suite & 0x3F);
+        }
+        i += nbOctets;
+
+        int octet = -1;
+        if(code < 0x80 || (code >= 0xA0 && code <= 0xFF)){
+            octet = (int)code;
+        }else{
+            for(int k=0;k<32;k++){
+                if(cp1252_table[k] == code){
+                    octet = 0x80 + k;
+                    break;
+                }
+            }
+        }
+        if(octet == -1){
+            free(out);
+            return 2;
+        }
+        out[j++] = (char)octet;
+    }
+    out[j] = '\0';
+
+    free(*dest);
+    *dest = out;
+    return 0;
+}
+
+// Tout argv passe en UTF-8 (à partir de argv[2] : argv[1] est la commande)
 int convertARGV(char* argv[],size_t argc){
-    for(size_t i=3;i<argc;i++){
+    for(size_t i=2;i<argc;i++){
         char* buffer = NULL;
         if(bt_cp1252ToUtf8(&buffer,argv[i])){
             return 1;

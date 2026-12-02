@@ -53,7 +53,7 @@ int getGenParam(GenParameter* p){
 
     if(conf.type != JSON_OBJECT){
         freeValue(conf);
-        LOG_ERROR("conf.json altered (conf.json is not a object)");
+        LOG_ERROR("conf.json altered (conf.json is not an object)");
         return 1;
     }
 
@@ -78,7 +78,7 @@ int getGenParam(GenParameter* p){
     }
     if(generator_obj->value.object->listeOfPair[indexLenght].value.type != JSON_NUMBER){
         freeValue(conf);
-        LOG_ERROR("conf.json altered ('lenght' value is not a integer)");
+        LOG_ERROR("conf.json altered ('length' value is not an integer)");
         return 1;
     }
     p->lenght = generator_obj->value.object->listeOfPair[indexLenght].value.value.integer;
@@ -176,7 +176,7 @@ int getActionLoggerPath(char** dest){
         return 1;
     }
     if(conf.type != JSON_OBJECT){
-        LOG_ERROR("conf.json altered (conf.json is not a object)");
+        LOG_ERROR("conf.json altered (conf.json is not an object)");
         freeValue(conf);
         return 1;
     }
@@ -220,6 +220,37 @@ int getConf(JsonValue* destConf){
         return 1;
     }
 
+    return 0;
+}
+
+int getDefaultVault(char** dest){
+    if(dest == NULL){
+        LOG_ERROR("Corrupted pointer (dest == NULL)");
+        return 1;
+    }
+    JsonValue conf;
+    if(getConf(&conf)){
+        return 1;
+    }
+    size_t indexDefaultVault = getIndexFromObjectWithKey(conf.value.object,"default_vault");
+    if(indexDefaultVault == (size_t)-1){
+        LOG_ERROR("conf.json altered (no 'default_vault' key)");
+        freeValue(conf);
+        return 1;
+    }
+    JsonValue* target = &conf.value.object->listeOfPair[indexDefaultVault].value;
+    if(target->type != JSON_STRING){
+        LOG_ERROR("conf.json altered ('default_vault' is not a string)");
+        freeValue(conf);
+        return 1;
+    }
+    if(bt_strcpy(dest,target->value.string)){
+        LOG_ERROR("Error while copying a string (bt_strcpy)");
+        freeValue(conf);
+        return 1;
+    }
+    
+    freeValue(conf);
     return 0;
 }
 
@@ -294,7 +325,7 @@ int getVaultsPath(char** dest){
         return 1;
     }
     if(conf.type != JSON_OBJECT){
-        LOG_ERROR("conf.json altered (conf.json is not a object)");
+        LOG_ERROR("conf.json altered (conf.json is not an object)");
         freeValue(conf);
         return 1;
     }
@@ -344,7 +375,7 @@ int isActionLoggerActivated(void){
         return -1;
     }
     if(conf.value.object->listeOfPair[indexActionLoggerState].value.type != JSON_BOOL){
-        LOG_ERROR("conf.json invalid (log_action is not an boolean)");
+        LOG_ERROR("conf.json invalid (log_action is not a boolean)");
         freeValue(conf);
         return -1;
     }

@@ -48,7 +48,7 @@ void bt_logAction(char methode,char* vault,int numberOfModif){
     int state;
     state = isActionLoggerActivated();
     if(state == -1){
-        LOG_ERROR("Something append while fetching the statu of log_action in the conf");
+        LOG_ERROR("Something went wrong while fetching the status of log_action in the conf");
         return;
     }else if(state == 0){
         // Logger == false -> On log rien
@@ -58,7 +58,7 @@ void bt_logAction(char methode,char* vault,int numberOfModif){
     char* logActionPath = NULL;
     state = getActionLoggerPath(&logActionPath);
     if(state == 1){
-        LOG_ERROR("Something append while fetching the path of the action logger");
+        LOG_ERROR("Something went wrong while fetching the path of the action logger");
         return;
     }
     FILE* log_f = fopen(logActionPath, "a");
