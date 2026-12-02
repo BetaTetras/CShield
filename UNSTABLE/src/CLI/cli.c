@@ -1,13 +1,21 @@
 #include <stdio.h>
 #include <stdint.h> 
 #include <stdlib.h>
+#include <errno.h>
+
+#ifdef _WIN32
+    #include <direct.h>
+#else
+   #include <sys/stat.h>
+#endif
 
 #include "../../include/CSON/cson.h"
 #include "../../include/AES-256-GCM/AES.h"
-#include "../../include/common/bt_utils.h"
-#include "../../include/common/bt_printf.h"
 #include "../../include/common/bt_api.h"
 #include "../../include/common/bt_log.h"
+#include "../../include/common/bt_utils.h"
+#include "../../include/common/bt_printf.h"
+
 
 #define ERR_SYSTEM_MSG "Error system, reason is inside 'log/error.log' (CShield folder)"
 
@@ -27,14 +35,16 @@ int AES_GCM_Encrypt_returnCodeHandler(int code);
 static int isTagAlreadyHere(char** tags,size_t numberOfTags,char* newTag);
 static int witchBox(CShieldParams p);
 static int isFlag(const char* str);
+static int setUp();
+static int verifyAndCreatingFolder(char** finalPath,char* base,char* nameOfFolder);
 
 int main(int argc, char *argv[]) {
     initConsole();
     #ifdef _WIN32
-            if(convertARGV(argv,argc)){
-                print_ERR(ERR_SYSTEM_MSG);
-                return 1;
-            }
+        if(convertARGV(argv,argc)){
+            print_ERR(ERR_SYSTEM_MSG);
+            return 1;
+        }
     #endif
     int state = 0;
     if(argc == 1){
@@ -79,7 +89,6 @@ int main(int argc, char *argv[]) {
     }
 
     // Sans conf.json le setup n'a pas été fait ; un conf.json illisible n'est jamais écrasé, seulement signalé.
-    // --help, --version et --info (m == inf) marchent sans conf : la future commande de setup devra aussi être exclue.
     if(m != inf){
         char* confPath = NULL;
         if(getConfPath(&confPath)){
@@ -87,8 +96,11 @@ int main(int argc, char *argv[]) {
             return 1;
         }
         if(isFileOpenable(confPath) == 0){
-            // setup
-            return 1;
+            if(setUp()){
+                print_ERR(ERR_SYSTEM_MSG);
+                free(confPath);
+                return 1;
+            }
         }
         JsonValue conf;
         if(getConf(&conf)){
@@ -2515,4 +2527,117 @@ static int isFlag(const char* str){
                             "--add-tags","-at","--remove-tags","-rt","--new-app","-na",
                             "--new-id","-ni","--password","-p","--search","-se",
                             "--and","--or","--show","-sh","--history","-h");
+}
+
+static int verifyAndCreatingFolder(char** finalPath,char* base,char* nameOfFolder){
+    char* folder = NULL;
+    if(bt_strcpy(&folder,base) || bt_strcat(&folder,"/") || bt_strcat(&folder,nameOfFolder)){
+        LOG_ERROR("Something went wrong while creating a path");
+        free(folder);
+        return 1;
+    }
+
+    #ifdef _WIN32
+        int etat = _mkdir(folder);
+    #else
+        int etat = mkdir(folder, 0700);
+    #endif
+    if(etat != 0 && errno != EEXIST){
+        LOG_ERROR("Impossible to create a folder (mkdir)");
+        free(folder);
+        return 1;
+    }
+    if(etat == 0){
+        print_SUC("Folder '%s' created",folder);
+    }
+
+    if(finalPath != NULL){
+        *finalPath = folder;
+    }else{
+        free(folder);
+    }
+    return 0;
+}
+
+static int setUp(){
+    char* dir = NULL;
+    if(getCShieldDir(&dir)){
+        LOG_ERROR("Something when wrong during the setup ...");
+        return 1;
+    }
+
+    char* vaultPath = NULL;
+    char* logPath = NULL;
+    if(verifyAndCreatingFolder(&vaultPath,dir,"vaults")){
+        free(dir);
+        return 1;
+    }
+
+    if(verifyAndCreatingFolder(&logPath,dir,"log")){
+        free(dir);
+        free(vaultPath);
+        return 1;
+    }
+
+    if(verifyAndCreatingFolder(NULL,dir,".config")){
+        free(dir);
+        free(vaultPath);
+        free(logPath);
+        return 1;
+    }
+    free(dir);
+
+    char conf_json[217] = "{\"version\":0.1,\"default_vault\":\"\",\"vaults_dir_path\":\"\",\"log_action\":false,\"log_action_path\":\"\",\"pbkdf2_iterations\":600000,\"generator\":{\"length\":20,\"uppercase\":true,\"lowercase\":true,\"digits\":true,\"symbols\":true}}\0";
+    JsonValue conf_v = initCson(conf_json);
+    if(conf_v.type == JSON_ERROR){
+        LOG_ERROR("Something when wrong during the initialisation of a JsonValue");
+        free(vaultPath);
+        free(logPath);
+        return 1;
+    }
+
+    if(bt_strcat(&logPath,"/action.log")){
+        LOG_ERROR("Something when wrong during the concatenation of a string (log action)");
+        freeValue(conf_v);
+        free(vaultPath);
+        free(logPath);
+        return 1;
+    }
+
+    // Les chaînes "" d'origine sont libérées puis remplacées : conf_v devient propriétaire
+    // de vaultPath et logPath, ils seront libérés par freeValue(conf_v)
+    JsonObject* conf_obj = conf_v.value.object;
+    char** vaultDirStr = &conf_obj->listeOfPair[getIndexFromObjectWithKey(conf_obj,"vaults_dir_path")].value.value.string;
+    char** logActionStr = &conf_obj->listeOfPair[getIndexFromObjectWithKey(conf_obj,"log_action_path")].value.value.string;
+    free(*vaultDirStr);
+    *vaultDirStr = vaultPath;
+    free(*logActionStr);
+    *logActionStr = logPath;
+
+    char* path_confJson = NULL;
+    if(getConfPath(&path_confJson)){
+        LOG_ERROR("Something when wrong while creating the path of the config");
+        freeValue(conf_v);
+        return 1;
+    }
+    FILE* conf_f = fopen(path_confJson,"wx");
+    if(conf_f == NULL){
+        LOG_ERROR("Impossible to create conf.json (fopen)");
+        free(path_confJson);
+        freeValue(conf_v);
+        return 1;
+    }
+    if(fprintfValue(conf_f,conf_v)){
+        LOG_ERROR("Something when wrong while writing inside conf.json");
+        fclose(conf_f);
+        free(path_confJson);
+        freeValue(conf_v);
+        return 1;
+    }
+    print_SUC("Creating of the json config (%s) was a success",path_confJson);
+
+    fclose(conf_f);
+    free(path_confJson);
+    freeValue(conf_v);
+    return 0;
 }
