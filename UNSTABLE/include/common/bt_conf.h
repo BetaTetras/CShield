@@ -7,6 +7,7 @@
 int getCShieldDir(char** pathDest);
 int getConfPath(char** dest);
 int getConf(JsonValue* destConf);
+int getDefaultVault(char** dest);
 double getVersionCShield(void);
 int getVaultsPath(char** dest);
 int getErrorLogPath(char** dest);

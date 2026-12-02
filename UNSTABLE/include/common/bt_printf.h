@@ -96,7 +96,13 @@ int bt_boxApps(const CShieldAppInfo* apps,size_t nbOfApps);
 int bt_boxPwdHistory(const CShieldEntry* entry,int show);
 
 int bt_printInfo();
-int bt_printHelp();
 int bt_printVersion();
+int bt_printHelpGeneral();     // aide courte : liste des commandes
+int bt_printHelpCrt();
+int bt_printHelpMdf();
+int bt_printHelpDlt();
+int bt_printHelpShw();
+int bt_printHelpGen();
+int bt_printHelpVaults();      // init, vaults et password
 
 #endif

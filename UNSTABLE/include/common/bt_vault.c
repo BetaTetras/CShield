@@ -58,6 +58,15 @@ int vaultAreadyCreated(const char* selectedName){
             free(parsedName);
             continue;
         }
+        #ifdef _WIN32
+            // Nom lu sur le disque en Windows-1252, selectedName est en UTF-8
+            if(bt_cp1252ToUtf8(&parsedName,parsedName)){
+                free(parsedName);
+                closedir(d);
+                free(vaultsPath);
+                return -1;
+            }
+        #endif
         if(bt_strcmp(selectedName,parsedName) == 0){
             free(parsedName);
             closedir(d);
@@ -103,40 +112,57 @@ int parseVaultName(char** dest, const char* src){
 
 int getVaultPathFromName(char** destPath,const char* vaultName){
     if(destPath == NULL || vaultName == NULL){
-        LOG_ERROR("One of the pointer was null (destPath == NULL or vaultName == NULL)");
+        LOG_ERROR("One of the pointers was null (destPath == NULL or vaultName == NULL)");
         return 1;
     }
+
+    // vaultName est en UTF-8 ; sous Windows, les noms de fichier sont en Windows-1252
+    char* nameOnDisk = NULL;
+    #ifdef _WIN32
+        if(bt_utf8ToCp1252(&nameOnDisk,vaultName)){
+            LOG_ERROR("Vault name not convertible to Windows-1252 (bt_utf8ToCp1252)");
+            return 1;
+        }
+    #else
+        if(bt_strcpy(&nameOnDisk,vaultName)){
+            LOG_ERROR("Error while copying a string (bt_strcpy)");
+            return 1;
+        }
+    #endif
 
     char* vaultsPath = NULL;
     if(getVaultsPath(&vaultsPath)){
         LOG_ERROR("Error while getting the vaults path");
+        free(nameOnDisk);
         return 1;
     }
     size_t vaultsPath_size = bt_strlen(vaultsPath);
-    size_t final_size = vaultsPath_size + bt_strlen(vaultName) + sizeof("/.cshield"); // sizeof inclut le '\0'
+    size_t final_size = vaultsPath_size + bt_strlen(nameOnDisk) + sizeof("/.cshield"); // sizeof inclut le '\0'
     char* ThaoLin = realloc(vaultsPath,final_size);
     if(ThaoLin == NULL){
         free(vaultsPath);
+        free(nameOnDisk);
         LOG_ERROR("Error while allocating memory");
         return 1;
     }
     vaultsPath = ThaoLin;
 
-    int state = snprintf(vaultsPath + vaultsPath_size,final_size - vaultsPath_size,"/%s.cshield",vaultName);
+    int state = snprintf(vaultsPath + vaultsPath_size,final_size - vaultsPath_size,"/%s.cshield",nameOnDisk);
+    free(nameOnDisk);
     if(state < 0 || (size_t) state >= final_size - vaultsPath_size){
         free(vaultsPath);
-        LOG_ERROR("Path troncate    ");
+        LOG_ERROR("Path truncated    ");
         return 1;
     }
 
-    free(*destPath); 
+    free(*destPath);
     *destPath = vaultsPath; 
     return 0;
 }
 
 int readVault(uint8_t** dest,size_t* size,const char* path){
     if(dest == NULL || size == NULL || path == NULL){
-        LOG_ERROR("One of the parameter is null");
+        LOG_ERROR("One of the parameters is null");
         return 1;
     }
     FILE* f = fopen(path,"rb");
@@ -152,7 +178,7 @@ int readVault(uint8_t** dest,size_t* size,const char* path){
     }
     long len = ftell(f);
     if(len > VAULT_MAX_SIZE){
-        LOG_ERROR("Vault too big or wrong path (ftell > 64MO)");
+        LOG_ERROR("Vault too big or wrong path (ftell > 64 MB)");
         fclose(f);
         return 2;
     }
@@ -170,7 +196,7 @@ int readVault(uint8_t** dest,size_t* size,const char* path){
         return 1;
     }
     if(fread(buffer,1,(size_t)len,f) != (size_t)len){
-        LOG_ERROR("Read the wrong amount of octet");
+        LOG_ERROR("Read the wrong amount of bytes");
         free(buffer);
         fclose(f);
         return 1;
@@ -183,7 +209,7 @@ int readVault(uint8_t** dest,size_t* size,const char* path){
 
 int writeVault(const uint8_t* src,const size_t size,const char* path){
     if(src == NULL || size == 0 || path == NULL){
-        LOG_ERROR("One of the pointer was null or size was zero (src == NULL or size == 0 or path == NULL)");
+        LOG_ERROR("One of the pointers was null or size was zero (src == NULL or size == 0 or path == NULL)");
         return 1;
     }
     char* pathTmp = NULL;
@@ -274,6 +300,20 @@ int getAllVaultNameAndSize(char*** dest,size_t** sizes,size_t* numberOfSize){
             free(vaultName);
             continue;
         }
+        #ifdef _WIN32
+            // Nom lu sur le disque en Windows-1252 : les noms renvoyés sont en UTF-8
+            if(bt_cp1252ToUtf8(&vaultName,vaultName)){
+                free(vaultName);
+                closedir(d);
+                free(vaultsPath);
+                bt_deepFree(index,(void**)*dest);
+                free(*sizes);
+                *dest = NULL;
+                *sizes = NULL;
+                *numberOfSize = 0;
+                return 1;
+            }
+        #endif
 
         char** tmp_str = realloc(*dest,(index+1)*sizeof(char*));
         if(tmp_str == NULL){
@@ -357,13 +397,13 @@ int getSizeFromPath(char* path, size_t* dest){
 
     if(fseek(f,0,SEEK_END) != 0){
         fclose(f);
-        LOG_ERROR("Impossible to go a the end of a file (fseek(f,0,SEEK_END))");
+        LOG_ERROR("Impossible to go to the end of a file (fseek(f,0,SEEK_END))");
         return 1;
     }
     long len = ftell(f);
     fclose(f);
     if(len < 0){
-        LOG_ERROR("State impossible, len negative");
+        LOG_ERROR("Impossible state, negative len");
         return 1; 
     }
 
@@ -392,7 +432,7 @@ int initNewBlankVault(char* nomVault){
     JsonValue newVault = initJsonValue(JSON_OBJECT);
     state = newJsonObject(&newVault);
     if(state == 1){
-        LOG_ERROR("Something append while creating a new Json object (newJsonObject(&newVault))");
+        LOG_ERROR("Something went wrong while creating a new Json object (newJsonObject(&newVault))");
         return 1;
     }
     JsonValue version_v = initJsonValue(JSON_DECIMAL);
@@ -400,7 +440,7 @@ int initNewBlankVault(char* nomVault){
     JsonValue apps_obj = initJsonValue(JSON_OBJECT);
     state = newJsonObject(&apps_obj);
     if(state == 1){
-        LOG_ERROR("Something append while creating a new Json object (newJsonObject(&apps_obj))");
+        LOG_ERROR("Something went wrong while creating a new Json object (newJsonObject(&apps_obj))");
         freeValue(newVault);
         return 1;
     }
@@ -446,7 +486,7 @@ int initNewBlankVault(char* nomVault){
     state = fprintfValue(json,newVault);
     freeValue(newVault);
     if(state == 1){
-        LOG_ERROR("Error while writting the json file");
+        LOG_ERROR("Error while writing the json file");
         fclose(json);
         remove(fullPath);       // On l'a créé nous-même juste avant : on peut le supprimer
         free(fullPath);

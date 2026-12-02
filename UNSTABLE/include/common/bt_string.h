@@ -17,6 +17,7 @@ int bt_strii(char* str,char* part);
 int bt_strtoi(const char* str,int* res);                              // 0 si OK, 1 si ce n'est pas un int valide (*res inchangé)
 int isOneOfThemEqual(const char* str, size_t nbrOfElement, ...);  // 1 si str vaut l'une des chaînes suivantes
 int bt_cp1252ToUtf8(char** dest,const char* src);
+int bt_utf8ToCp1252(char** dest,const char* src);                    // 0 OK, 1 erreur, 2 caractère non représentable
 int convertARGV(char* argv[],size_t argc);
 
 #endif

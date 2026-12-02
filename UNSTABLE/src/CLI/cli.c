@@ -17,7 +17,7 @@
 #include "../../include/common/bt_printf.h"
 
 
-#define ERR_SYSTEM_MSG "Error system, reason is inside 'log/error.log' (CShield folder)"
+#define ERR_SYSTEM_MSG "System error, reason is inside 'log/error.log' (CShield folder)"
 
 typedef enum {
     crt,
@@ -51,18 +51,7 @@ int main(int argc, char *argv[]) {
         // Faire le CLI custom
         return 0;
     }
-    // Nom du vault en UTF-8, pour l'affichage seulement : argv[2] reste tel quel pour ouvrir le fichier
-    char* displayName = NULL;
-    if(argc > 2){
-        #ifdef _WIN32
-            if(bt_cp1252ToUtf8(&displayName,argv[2])){
-                print_ERR(ERR_SYSTEM_MSG);
-                return 1;
-            }
-        #else
-            displayName = argv[2];
-        #endif
-    }
+
     methode m;
 
     if(isOneOfThemEqual(argv[1],2,"create","crt")){
@@ -82,10 +71,33 @@ int main(int argc, char *argv[]) {
     }else if(isOneOfThemEqual(argv[1],3,"init","vaults","password")){
         m = mng;
     }else{
-        print_WRN("Methode '%s' non-existant...",argv[1]);
+        print_WRN("Unknown command '%s'",argv[1]);
         printf("\n");
-        print_INF("You can check command with 'cshield --help'");
+        print_INF("You can check commands with 'cshield --help'");
         return 1;
+    }
+
+    // 'cshield <commande> --help' : aide de la commande, avant la conf et sans demander de mot de passe.
+    // Seulement '--help' : dans une commande, '-h' veut dire '--history'.
+    if(m != inf){
+        for(int i=2;i<argc;i++){
+            if(bt_strcmp(argv[i],"--help") == 0){
+                if(m == crt){
+                    bt_printHelpCrt();
+                }else if(m == mdf){
+                    bt_printHelpMdf();
+                }else if(m == dlt){
+                    bt_printHelpDlt();
+                }else if(m == shw){
+                    bt_printHelpShw();
+                }else if(m == gen){
+                    bt_printHelpGen();
+                }else{
+                    bt_printHelpVaults();   // init, vaults, password
+                }
+                return 0;
+            }
+        }
     }
 
     // Sans conf.json le setup n'a pas été fait ; un conf.json illisible n'est jamais écrasé, seulement signalé.
@@ -114,20 +126,6 @@ int main(int argc, char *argv[]) {
 
     switch (m){
     case crt:{
-        if(argc < 3){
-            print_WRN("Not enough arguments (%d arguments)",argc);
-            return 1;
-        }
-        state = vaultAreadyCreated(argv[2]);
-        if(state == -1){
-            print_ERR(ERR_SYSTEM_MSG);
-            return 1;
-        }
-        if(state != 1){
-            print_WRN("vault name '%s' not found",displayName);
-            return 1;
-        }
-
         CShieldParams e;
 
         state = fillUpEntryFromARGV(&e,argv,argc,m);
@@ -144,6 +142,7 @@ int main(int argc, char *argv[]) {
         if(state == 1){
             print_ERR(ERR_SYSTEM_MSG);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }else if(state != 0){
             if(state == 3){
@@ -152,15 +151,17 @@ int main(int argc, char *argv[]) {
                 print_WRN("The entered password is empty");
             }
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
 
-        state = getVaultPathFromName(&vaultPath,argv[2]);
+        state = getVaultPathFromName(&vaultPath,e.vault);
         if(state == 1){
             print_ERR(ERR_SYSTEM_MSG);
             nukeString(vaultPWD,bt_strlen(vaultPWD));
             free(vaultPWD);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
 
@@ -175,20 +176,22 @@ int main(int argc, char *argv[]) {
             free(vaultPWD);
             free(vaultPath);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }else if(state == 2){
-            print_ERR("Vault size >= 64 MO");
+            print_ERR("Vault size >= 64 MB");
             nukeString(vaultPWD,bt_strlen(vaultPWD));
             free(vaultPWD);
             free(vaultPath);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
 
         state = AES_GCM_Decrypt(&b_decryptedVault,&size_decryptedVault,b_encryptedVault,size_encryptedVault,vaultPWD);
         if(AES_GCM_Decrypt_returnCodeHandler(state)){
             if(state == AES_ERR_MDP){
-                bt_logAction('@',displayName,1);
+                bt_logAction('@',e.vault,1);
             }
             uint8_tToZero(b_encryptedVault,size_encryptedVault);
             nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -196,6 +199,7 @@ int main(int argc, char *argv[]) {
             free(vaultPWD);
             free(vaultPath);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
 
@@ -212,6 +216,7 @@ int main(int argc, char *argv[]) {
                 free(vaultPWD);
                 free(vaultPath);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 return 1;
             }else if(state != 0){
                 if(state == 3){
@@ -227,6 +232,7 @@ int main(int argc, char *argv[]) {
                 free(vaultPWD);
                 free(vaultPath);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 return 1;
             }
 
@@ -245,6 +251,7 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 free(e.pwd);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 return 1;
             }else if(state != 0){
                 if(state == 3){
@@ -262,10 +269,11 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 free(e.pwd);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 return 1;
             }
             if(bt_strcmp(e.pwd,buffer) != 0){
-                print_WRN("The two password are not the same");
+                print_WRN("The two passwords are not the same");
                 uint8_tToZero(b_encryptedVault,size_encryptedVault);
                 uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -278,6 +286,7 @@ int main(int argc, char *argv[]) {
                 free(e.pwd);
                 free(buffer);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 return 1;
             }
             nukeString(buffer,bt_strlen(buffer));
@@ -299,6 +308,7 @@ int main(int argc, char *argv[]) {
                     free(vaultPWD);
                     free(vaultPath);
                     bt_deepFree(e.nbOfTags,(void**)e.tags);
+                    free(e.vault);
                     return 1;
                 }
                 state = bt_pwdGen(&e.pwd,p);
@@ -316,10 +326,11 @@ int main(int argc, char *argv[]) {
                     free(vaultPWD);
                     free(vaultPath);
                     bt_deepFree(e.nbOfTags,(void**)e.tags);
+                    free(e.vault);
                     return 1;
                 }
             }else if(state == 2){
-                print_WRN("Not a valid respond, action canceled (Must respond with 'Y' or 'N')");
+                print_WRN("Not a valid response, action canceled (must answer 'Y' or 'N')");
                 uint8_tToZero(b_encryptedVault,size_encryptedVault);
                 uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -328,6 +339,7 @@ int main(int argc, char *argv[]) {
                 free(vaultPWD);
                 free(vaultPath);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 return 1;
             }
         }
@@ -348,6 +360,7 @@ int main(int argc, char *argv[]) {
             free(e.pwd);
             freeValue(vaultRoot);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }else if(state == 2){
             print_WRN("Password empty");
@@ -362,6 +375,7 @@ int main(int argc, char *argv[]) {
             free(e.pwd);
             freeValue(vaultRoot);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }else if(state == 3){
             print_WRN("Entry already existing");
@@ -376,12 +390,13 @@ int main(int argc, char *argv[]) {
             free(e.pwd);
             freeValue(vaultRoot);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
 
         char* jsonTmp = NULL;
         if(sprintfValue(&jsonTmp,vaultRoot)){
-            print_ERR("An error occured while transforming an JsonValue in a string");
+            print_ERR("An error occurred while converting a JsonValue to a string");
             uint8_tToZero(b_encryptedVault,size_encryptedVault);
             uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
             nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -393,6 +408,7 @@ int main(int argc, char *argv[]) {
             free(e.pwd);
             freeValue(vaultRoot);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
         uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
@@ -413,6 +429,7 @@ int main(int argc, char *argv[]) {
             free(e.pwd);
             freeValue(vaultRoot);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
 
@@ -430,11 +447,12 @@ int main(int argc, char *argv[]) {
             free(e.pwd);
             freeValue(vaultRoot);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
 
         print_SUC("New entry successfully saved");
-        bt_logAction('+',displayName,1);
+        bt_logAction('+',e.vault,1);
 
         uint8_tToZero(b_encryptedVault,size_encryptedVault);
         uint8_tToZero(b_decryptedVault,size_decryptedVault);
@@ -448,24 +466,11 @@ int main(int argc, char *argv[]) {
         free(e.pwd);
         freeValue(vaultRoot);
         bt_deepFree(e.nbOfTags,(void**)e.tags);
+        free(e.vault);
 
         break;
     }
     case dlt:{
-        if(argc < 3){
-            print_WRN("Not enough arguments (%d arguments)",argc);
-            return 1;
-        }
-        state = vaultAreadyCreated(argv[2]);
-        if(state == -1){
-            print_ERR(ERR_SYSTEM_MSG);
-            return 1;
-        }
-        if(state != 1){
-            print_WRN("vault name '%s' not found",displayName);
-            return 1;
-        }
-
         CShieldParams e;
 
         state = fillUpEntryFromARGV(&e,argv,argc,m);
@@ -480,10 +485,12 @@ int main(int argc, char *argv[]) {
             if(state == 0){
                 print_INF("Action canceled");
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 return 1;
             }else if(state == 2){
-                print_WRN("Not a valid respond, Action canceled (Must respond with 'Y' or 'N')");
+                print_WRN("Not a valid response, action canceled (must answer 'Y' or 'N')");
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 return 1;
             }
         }
@@ -497,6 +504,7 @@ int main(int argc, char *argv[]) {
         if(state == 1){
             print_ERR(ERR_SYSTEM_MSG);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }else if(state != 0){
             if(state == 3){
@@ -505,14 +513,16 @@ int main(int argc, char *argv[]) {
                 print_WRN("The entered password is empty");
             }
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
-        state = getVaultPathFromName(&vaultPath,argv[2]);
+        state = getVaultPathFromName(&vaultPath,e.vault);
         if(state == 1){
             print_ERR(ERR_SYSTEM_MSG);
             nukeString(vaultPWD,bt_strlen(vaultPWD));
             free(vaultPWD);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
 
@@ -528,13 +538,15 @@ int main(int argc, char *argv[]) {
             free(vaultPWD);
             free(vaultPath);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }else if(state == 2){
-            print_ERR("Vault size >= 64 MO");
+            print_ERR("Vault size >= 64 MB");
             nukeString(vaultPWD,bt_strlen(vaultPWD));
             free(vaultPWD);
             free(vaultPath);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
 
@@ -542,7 +554,7 @@ int main(int argc, char *argv[]) {
         state = AES_GCM_Decrypt(&b_decryptedVault,&size_decryptedVault,b_encryptedVault,size_encryptedVault,vaultPWD);
         if(AES_GCM_Decrypt_returnCodeHandler(state)){
             if(state == AES_ERR_MDP){
-                bt_logAction('@',displayName,1);
+                bt_logAction('@',e.vault,1);
             }
             uint8_tToZero(b_encryptedVault,size_encryptedVault);
             nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -550,6 +562,7 @@ int main(int argc, char *argv[]) {
             free(vaultPWD);
             free(vaultPath);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
 
@@ -570,9 +583,10 @@ int main(int argc, char *argv[]) {
             free(vaultPath);
             freeValue(vaultRoot);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }else if(state == 2){
-            print_WRN("No application named '%s' inside '%s'",e.app,displayName);
+            print_WRN("No application named '%s' inside '%s'",e.app,e.vault);
             uint8_tToZero(b_encryptedVault,size_encryptedVault);
             uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
             nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -582,9 +596,10 @@ int main(int argc, char *argv[]) {
             free(vaultPath);
             freeValue(vaultRoot);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }else if(state == 3){
-            print_WRN("No ID '%s' in the application '%s' inside '%s'",e.id,e.app,displayName);
+            print_WRN("No ID '%s' in the application '%s' inside '%s'",e.id,e.app,e.vault);
             uint8_tToZero(b_encryptedVault,size_encryptedVault);
             uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
             nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -594,15 +609,16 @@ int main(int argc, char *argv[]) {
             free(vaultPath);
             freeValue(vaultRoot);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }else if(state == 4){
-            print_INF("No more ID inside application name '%s', app removed",e.app);
+            print_INF("No more IDs inside application '%s', app removed",e.app);
         }
 
         // 6. On réecrit le Json de CSON en char en mémoire
         char* jsonTmp = NULL;
         if(sprintfValue(&jsonTmp,vaultRoot)){
-            print_ERR("An error occured while transforming an JsonValue in a string");
+            print_ERR("An error occurred while converting a JsonValue to a string");
             uint8_tToZero(b_encryptedVault,size_encryptedVault);
             uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
             nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -612,6 +628,7 @@ int main(int argc, char *argv[]) {
             free(vaultPath);
             freeValue(vaultRoot);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
         uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
@@ -631,6 +648,7 @@ int main(int argc, char *argv[]) {
             free(vaultPath);
             freeValue(vaultRoot);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
 
@@ -647,12 +665,13 @@ int main(int argc, char *argv[]) {
             free(vaultPath);
             freeValue(vaultRoot);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
 
         // 9. On informe l'utilisateur
         print_SUC("%d entry successfully removed",numberOfRemovedEntry);
-        bt_logAction('-',displayName,numberOfRemovedEntry);
+        bt_logAction('-',e.vault,numberOfRemovedEntry);
 
         // 10. On clean tout en mémoire
         uint8_tToZero(b_encryptedVault,size_encryptedVault);
@@ -665,41 +684,30 @@ int main(int argc, char *argv[]) {
         free(vaultPath);
         freeValue(vaultRoot);
         bt_deepFree(e.nbOfTags,(void**)e.tags);
+        free(e.vault);
 
         break;
     }
     case mdf:{
-        if(argc < 3){
-            print_WRN("Not enough arguments (%d arguments)",argc);
-            return 1;
-        }
-        state = vaultAreadyCreated(argv[2]);
-        if(state == -1){
-            print_ERR(ERR_SYSTEM_MSG);
-            return 1;
-        }
-        if(state != 1){
-            print_WRN("vault name '%s' not found",displayName);
-            return 1;
-        }
-
         CShieldParams e;
 
         state = fillUpEntryFromARGV(&e,argv,argc,m);
         if(state == 1){
             return 1;
         }if(e.tagsMethode == 1){
-            print_WRN("New tag(s) provided through '--tags', old tag(s) will be overwrite");
+            print_WRN("New tag(s) provided through '--tags', old tag(s) will be overwritten");
             printf("Continue ? : ");printf("[");char_RGB(0,255,0,'Y');printf("/");char_RGB(255,0,0,'n');printf("] : ");
             state = getValidation();
 
             if(state == 0){
                 print_INF("If you want to add or remove tags you can use flags '--add-tags' or '--remove-tags'");
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 return 1;
             }else if(state == 2){
-                print_WRN("Not a valid respond, Action canceled (Must respond with 'Y' or 'N')");
+                print_WRN("Not a valid response, action canceled (must answer 'Y' or 'N')");
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 return 1;
             }
         }
@@ -713,6 +721,7 @@ int main(int argc, char *argv[]) {
         if(state == 1){
             print_ERR(ERR_SYSTEM_MSG);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }else if(state != 0){
             if(state == 3){
@@ -721,15 +730,17 @@ int main(int argc, char *argv[]) {
                 print_WRN("The entered password is empty");
             }
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
 
-        state = getVaultPathFromName(&vaultPath,argv[2]);
+        state = getVaultPathFromName(&vaultPath,e.vault);
         if(state == 1){
             print_ERR(ERR_SYSTEM_MSG);
             nukeString(vaultPWD,bt_strlen(vaultPWD));
             free(vaultPWD);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
 
@@ -744,20 +755,22 @@ int main(int argc, char *argv[]) {
             free(vaultPWD);
             free(vaultPath);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }else if(state == 2){
-            print_ERR("Vault size >= 64 MO");
+            print_ERR("Vault size >= 64 MB");
             nukeString(vaultPWD,bt_strlen(vaultPWD));
             free(vaultPWD);
             free(vaultPath);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
 
         state = AES_GCM_Decrypt(&b_decryptedVault,&size_decryptedVault,b_encryptedVault,size_encryptedVault,vaultPWD);
         if(AES_GCM_Decrypt_returnCodeHandler(state)){
             if(state == AES_ERR_MDP){
-                bt_logAction('@',displayName,1);
+                bt_logAction('@',e.vault,1);
             }
             uint8_tToZero(b_encryptedVault,size_encryptedVault);
             nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -765,6 +778,7 @@ int main(int argc, char *argv[]) {
             free(vaultPWD);
             free(vaultPath);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
 
@@ -781,6 +795,7 @@ int main(int argc, char *argv[]) {
                 free(vaultPWD);
                 free(vaultPath);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 return 1;
             }else if(state != 0){
                 if(state == 3){
@@ -796,6 +811,7 @@ int main(int argc, char *argv[]) {
                 free(vaultPWD);
                 free(vaultPath);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 return 1;
             }
 
@@ -814,6 +830,7 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 free(e.pwd);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 return 1;
             }else if(state != 0){
                 if(state == 3){
@@ -831,10 +848,11 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 free(e.pwd);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 return 1;
             }
             if(bt_strcmp(e.pwd,buffer) != 0){
-                print_WRN("The two password are not the same");
+                print_WRN("The two passwords are not the same");
                 uint8_tToZero(b_encryptedVault,size_encryptedVault);
                 uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -847,6 +865,7 @@ int main(int argc, char *argv[]) {
                 free(e.pwd);
                 free(buffer);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 return 1;
             }
             nukeString(buffer, bt_strlen(buffer)); free(buffer);
@@ -860,11 +879,11 @@ int main(int argc, char *argv[]) {
             if(state == 1){
                 print_ERR(ERR_SYSTEM_MSG);
             }else if(state == 2){
-                print_WRN("No application named '%s' inside '%s'",e.app,displayName);
+                print_WRN("No application named '%s' inside '%s'",e.app,e.vault);
             }else if(state == 3){
-                print_WRN("No ID '%s' in the application '%s' inside '%s'",e.id,e.app,displayName);
+                print_WRN("No ID '%s' in the application '%s' inside '%s'",e.id,e.app,e.vault);
             }else if(state == 4){
-                print_WRN("Application name '%s' already inside '%s'",e.newAppName,displayName);
+                print_WRN("Application name '%s' already inside '%s'",e.newAppName,e.vault);
             }else if(state == 5){
                 print_WRN("ID name '%s' already inside '%s'",e.newIDName,e.app);
             }else if(state == 6){
@@ -885,12 +904,13 @@ int main(int argc, char *argv[]) {
             free(e.pwd);
             freeValue(vaultRoot);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
 
         char* jsonTmp = NULL;
         if(sprintfValue(&jsonTmp,vaultRoot)){
-            print_ERR("An error occured while transforming an JsonValue in a string");
+            print_ERR("An error occurred while converting a JsonValue to a string");
             uint8_tToZero(b_encryptedVault,size_encryptedVault);
             uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
             nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -902,6 +922,7 @@ int main(int argc, char *argv[]) {
             free(e.pwd);
             freeValue(vaultRoot);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
         uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
@@ -922,6 +943,7 @@ int main(int argc, char *argv[]) {
             free(e.pwd);
             freeValue(vaultRoot);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
 
@@ -939,11 +961,12 @@ int main(int argc, char *argv[]) {
             free(e.pwd);
             freeValue(vaultRoot);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             return 1;
         }
 
         print_SUC("Modification successfully saved");
-        bt_logAction('*',displayName,1);
+        bt_logAction('*',e.vault,1);
 
         uint8_tToZero(b_encryptedVault,size_encryptedVault);
         uint8_tToZero(b_decryptedVault,size_decryptedVault);
@@ -957,24 +980,11 @@ int main(int argc, char *argv[]) {
         free(e.pwd);
         freeValue(vaultRoot);
         bt_deepFree(e.nbOfTags,(void**)e.tags);
+        free(e.vault);
 
         break;
     }
     case shw:{
-        if(argc < 3){
-            print_WRN("Not enough arguments (%d arguments)",argc);
-            return 1;
-        }
-        state = vaultAreadyCreated(argv[2]);
-        if(state == -1){
-            print_ERR(ERR_SYSTEM_MSG);
-            return 1;
-        }
-        if(state != 1){
-            print_WRN("vault name '%s' not found",displayName);
-            return 1;
-        }
-
         CShieldParams e;
 
         state = fillUpEntryFromARGV(&e,argv,argc,m);
@@ -985,6 +995,7 @@ int main(int argc, char *argv[]) {
         if(box == 0){
             print_WRN("Nothing to show: use '--app', '--app' with '--id', '--tags' or '--search'");
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
             return 1;
         }
@@ -998,6 +1009,7 @@ int main(int argc, char *argv[]) {
         if(state == 1){
             print_ERR(ERR_SYSTEM_MSG);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
             return 1;
         }else if(state != 0){
@@ -1007,15 +1019,17 @@ int main(int argc, char *argv[]) {
                 print_WRN("The entered password is empty");
             }
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
             return 1;
         }
-        state = getVaultPathFromName(&vaultPath,argv[2]);
+        state = getVaultPathFromName(&vaultPath,e.vault);
         if(state == 1){
             print_ERR(ERR_SYSTEM_MSG);
             nukeString(vaultPWD,bt_strlen(vaultPWD));
             free(vaultPWD);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
             return 1;
         }
@@ -1031,14 +1045,16 @@ int main(int argc, char *argv[]) {
             free(vaultPWD);
             free(vaultPath);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
             return 1;
         }else if(state == 2){
-            print_ERR("Vault size >= 64 MO");
+            print_ERR("Vault size >= 64 MB");
             nukeString(vaultPWD,bt_strlen(vaultPWD));
             free(vaultPWD);
             free(vaultPath);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
             return 1;
         }
@@ -1046,7 +1062,7 @@ int main(int argc, char *argv[]) {
         state = AES_GCM_Decrypt(&b_decryptedVault,&size_decryptedVault,b_encryptedVault,size_encryptedVault,vaultPWD);
         if(AES_GCM_Decrypt_returnCodeHandler(state)){
             if(state == AES_ERR_MDP){
-                bt_logAction('@',displayName,1);
+                bt_logAction('@',e.vault,1);
             }
             uint8_tToZero(b_encryptedVault,size_encryptedVault);
             nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -1054,6 +1070,7 @@ int main(int argc, char *argv[]) {
             free(vaultPWD);
             free(vaultPath);
             bt_deepFree(e.nbOfTags,(void**)e.tags);
+            free(e.vault);
             bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
             return 1;
         }
@@ -1074,10 +1091,11 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 freeValue(vaultRoot);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
                 return 1;
             }else if(state == 2){
-                print_WRN("No application named '%s' inside '%s'",e.app,displayName);
+                print_WRN("No application named '%s' inside '%s'",e.app,e.vault);
                 uint8_tToZero(b_encryptedVault,size_encryptedVault);
                 uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -1087,10 +1105,11 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 freeValue(vaultRoot);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
                 return 1;
             }else if(state == 3){
-                print_WRN("No ID '%s' in the application '%s' inside '%s'",e.id,e.app,displayName);
+                print_WRN("No ID '%s' in the application '%s' inside '%s'",e.id,e.app,e.vault);
                 uint8_tToZero(b_encryptedVault,size_encryptedVault);
                 uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -1100,6 +1119,7 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 freeValue(vaultRoot);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
                 return 1;
             }
@@ -1121,10 +1141,11 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 freeValue(vaultRoot);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
                 return 1;
             }else if(state == 2){
-                print_WRN("No application named '%s' inside '%s'",e.app,displayName);
+                print_WRN("No application named '%s' inside '%s'",e.app,e.vault);
                 uint8_tToZero(b_encryptedVault,size_encryptedVault);
                 uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -1134,6 +1155,7 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 freeValue(vaultRoot);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
                 return 1;
             }
@@ -1158,6 +1180,7 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 freeValue(vaultRoot);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
                 return 1;
             }
@@ -1182,6 +1205,7 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 freeValue(vaultRoot);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
                 return 1;
             }
@@ -1206,6 +1230,7 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 freeValue(vaultRoot);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
                 return 1;
             }
@@ -1216,7 +1241,7 @@ int main(int argc, char *argv[]) {
             }
             free(apps);
             if(state){
-                print_ERR("Something when wrong while printing bt_boxApps");
+                print_ERR("Something went wrong while printing bt_boxApps");
                 uint8_tToZero(b_encryptedVault,size_encryptedVault);
                 uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -1226,6 +1251,7 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 freeValue(vaultRoot);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
                 return 1;
             }
@@ -1243,10 +1269,11 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 freeValue(vaultRoot);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
                 return 1;
             }else if(state == 2){
-                print_WRN("No application named '%s' inside '%s'",e.app,displayName);
+                print_WRN("No application named '%s' inside '%s'",e.app,e.vault);
                 uint8_tToZero(b_encryptedVault,size_encryptedVault);
                 uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -1256,10 +1283,11 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 freeValue(vaultRoot);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
                 return 1;
             }else if(state == 3){
-                print_WRN("No ID '%s' in the application '%s' inside '%s'",e.id,e.app,displayName);
+                print_WRN("No ID '%s' in the application '%s' inside '%s'",e.id,e.app,e.vault);
                 uint8_tToZero(b_encryptedVault,size_encryptedVault);
                 uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -1269,6 +1297,7 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 freeValue(vaultRoot);
                 bt_deepFree(e.nbOfTags,(void**)e.tags);
+                free(e.vault);
                 bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
                 return 1;
             }
@@ -1287,6 +1316,7 @@ int main(int argc, char *argv[]) {
         free(vaultPath);
         freeValue(vaultRoot);
         bt_deepFree(e.nbOfTags,(void**)e.tags);
+        free(e.vault);
         bt_deepFree(e.nbOfSearchedWord,(void**)e.searchedWords);
 
         break;
@@ -1328,22 +1358,22 @@ int main(int argc, char *argv[]) {
                 print_WRN("Too many parameters (%d)",argc);
                 return 1;
             }else if(argc < 3){
-                print_WRN("Not enough parameters (%d)",argc);
+                // init garde le nom en position : cshield init <vault>
+                print_WRN("Vault name missing, usage : cshield init <name>");
                 return 1;
             }
 
             // Le nom est vérifié avant de demander le mot de passe, le fichier n'est créé qu'après :
             // une saisie interrompue ne laisse aucun vault vide sur le disque
+            if(argv[2][0] == '\0' || argv[2][0] == '.' || bt_strpbrk(argv[2],"/\\:*?\"<>|") != -1){
+                print_WRN("Invalid name: empty, start with '.' or contain path char / forbidden under Windows");
+                return 1;
+            }
+
             char* pathNewVault = NULL;
             state = getVaultPathFromName(&pathNewVault,argv[2]);
             if(state == 1){
                 print_ERR(ERR_SYSTEM_MSG);
-                return 1;
-            }
-
-            if(argv[2][0] == '\0' || argv[2][0] == '.' || bt_strpbrk(argv[2],"/\\:*?\"<>|") != -1){
-                print_WRN("Invalid name: empty, start with '.' or contain path char / forbidden under Windows");
-                free(pathNewVault);
                 return 1;
             }
             if(vaultAreadyCreated(argv[2]) == -1){
@@ -1352,14 +1382,14 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
             if(isFileOpenable(pathNewVault)){
-                print_WRN("Vault '%s' already exists",displayName);
+                print_WRN("Vault '%s' already exists",argv[2]);
                 free(pathNewVault);
                 return 1;
             }
 
             char* vaultPWD = NULL;
             char* buffer = NULL;
-            print_INF("Remember or write down your master key, if you lost it NO RECOVERY POSSIBLE");
+            print_INF("Remember or write down your master key, if you lose it, NO RECOVERY IS POSSIBLE");
             printf("Enter the password of the vault : ");
             state = bt_fgetss(&vaultPWD);
             if(state == 1){
@@ -1396,7 +1426,7 @@ int main(int argc, char *argv[]) {
             }
 
             if(bt_strcmp(vaultPWD,buffer) != 0){
-                print_WRN("The two password are not the same");
+                print_WRN("The two passwords are not the same");
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
                 nukeString(buffer,bt_strlen(buffer));
                 free(vaultPWD);
@@ -1421,7 +1451,7 @@ int main(int argc, char *argv[]) {
                 free(pathNewVault);
                 return 1;
             }else if(state == 3){
-                print_WRN("Vault '%s' already exists",displayName);
+                print_WRN("Vault '%s' already exists",argv[2]);
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
                 free(vaultPWD);
                 free(pathNewVault);
@@ -1437,8 +1467,8 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
 
-            print_SUC("New vault '%s' successfully created",displayName);
-            bt_logAction('v',displayName,0);
+            print_SUC("New vault '%s' successfully created",argv[2]);
+            bt_logAction('v',argv[2],0);
 
             nukeString(vaultPWD,bt_strlen(vaultPWD));
             free(vaultPWD);
@@ -1448,29 +1478,18 @@ int main(int argc, char *argv[]) {
             if(argc > 2 ){
                 print_WRN("Too many parameters (%d)",argc);
                 return 1;
-            }else if(argc < 2){
-                print_WRN("Not enough parameters (%d)",argc);
-                return 1;
             }
             char** listeOfVaultName = NULL;
             size_t* listeOfVaultSize = NULL;
             size_t numberOfVault;
+            // Les noms renvoyés sont déjà en UTF-8 (conversion faite dans getAllVaultNameAndSize)
             state = getAllVaultNameAndSize(&listeOfVaultName,&listeOfVaultSize,&numberOfVault);
             if(state){
                 print_ERR(ERR_SYSTEM_MSG);
                 return 1;
             }
-            #ifdef _WIN32
-                // Les noms lus sur le disque sont en Windows-1252 : conversion pour l'affichage
-                for(size_t i=0;i<numberOfVault;i++){
-                    if(bt_cp1252ToUtf8(&listeOfVaultName[i],listeOfVaultName[i])){
-                        print_ERR(ERR_SYSTEM_MSG);
-                        return 1;
-                    }
-                }
-            #endif
             if(bt_boxVaults(listeOfVaultName,listeOfVaultSize,numberOfVault)){
-                print_ERR("Something when wrong while printing bt_boxVaults");
+                print_ERR("Something went wrong while printing bt_boxVaults");
                 return 1;
             }
 
@@ -1479,30 +1498,51 @@ int main(int argc, char *argv[]) {
 
             break;
         }else if(bt_strcmp(argv[1],"password") == 0){
-            // 1. On vérifie que le nombre de param est correcte
-            if(argc > 3 ){
-                print_WRN("Too many parameters (%d)",argc);
-                return 1;
-            }else if(argc < 3){
-                print_WRN("Not enough parameters (%d)",argc);
+            // 1. Vault visé : '--vault <nom>' ou, sans flag, le vault par défaut de conf.json (toujours une copie, à libérer)
+            char* vaultName = NULL;
+            if(argc == 2){
+                if(getDefaultVault(&vaultName)){
+                    print_ERR(ERR_SYSTEM_MSG);
+                    return 1;
+                }
+                if(vaultName[0] == '\0'){
+                    print_INF("No default vault set, use '--vault'");
+                    free(vaultName);
+                    return 1;
+                }
+            }else if(argc == 4 && isOneOfThemEqual(argv[2],2,"--vault","-vlt")){
+                if(argv[3][0] == '\0'){
+                    print_WRN("Vault name missing after vault flag");
+                    return 1;
+                }
+                if(bt_strcpy(&vaultName,argv[3])){
+                    LOG_ERROR("Error while copying a string (bt_strcpy)");
+                    print_ERR(ERR_SYSTEM_MSG);
+                    return 1;
+                }
+            }else{
+                print_WRN("Wrong parameters, usage : cshield password [--vault <name>]");
                 return 1;
             }
 
             // 2. On vérifie que le vault existe bien
-            state = vaultAreadyCreated(argv[2]);
+            state = vaultAreadyCreated(vaultName);
             if(state == -1){
                 print_ERR(ERR_SYSTEM_MSG);
+                free(vaultName);
                 return 1;
             }else if(state == 0){
-                print_WRN("Vault '%s' does not exist",displayName);
+                print_WRN("Vault '%s' does not exist",vaultName);
+                free(vaultName);
                 return 1;
             }
 
             // 3. On récupére son path
             char* vaultPath = NULL;
-            state = getVaultPathFromName(&vaultPath,argv[2]);
+            state = getVaultPathFromName(&vaultPath,vaultName);
             if(state == 1){
                 print_ERR(ERR_SYSTEM_MSG);
+                free(vaultName);
                 return 1;
             }
 
@@ -1514,6 +1554,7 @@ int main(int argc, char *argv[]) {
             if(state == 1){
                 print_ERR(ERR_SYSTEM_MSG);
                 free(vaultPath);
+                free(vaultName);
                 return 1;
             }else if(state != 0){
                 if(state == 3){
@@ -1522,6 +1563,7 @@ int main(int argc, char *argv[]) {
                     print_WRN("The entered password is empty");
                 }
                 free(vaultPath);
+                free(vaultName);
                 return 1;
             }
 
@@ -1541,9 +1583,10 @@ int main(int argc, char *argv[]) {
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
                 free(vaultPWD);
                 free(vaultPath);
+                free(vaultName);
                 return 1;
             }else if(state == 2){
-                print_ERR("Vault size >= 64 MO");
+                print_ERR("Vault size >= 64 MB");
                 uint8_tToZero(vault_Encrypted_b,vault_Encrypted_b_size);
                 free(vault_Encrypted_b);
                 uint8_tToZero(vault_Decrypted_b,vault_Decrypted_b_size);
@@ -1551,13 +1594,14 @@ int main(int argc, char *argv[]) {
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
                 free(vaultPWD);
                 free(vaultPath);
+                free(vaultName);
                 return 1;
             }
 
             state = AES_GCM_Decrypt(&vault_Decrypted_b,&vault_Decrypted_b_size,vault_Encrypted_b,vault_Encrypted_b_size,vaultPWD);
             if(AES_GCM_Decrypt_returnCodeHandler(state)){
                 if(state == AES_ERR_MDP){
-                    bt_logAction('@',displayName,1);
+                    bt_logAction('@',vaultName,1);
                 }
                 uint8_tToZero(vault_Encrypted_b,vault_Encrypted_b_size);
                 free(vault_Encrypted_b);
@@ -1566,13 +1610,14 @@ int main(int argc, char *argv[]) {
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
                 free(vaultPWD);
                 free(vaultPath);
+                free(vaultName);
                 return 1;
             }
 
             // 6. On demande le nouveau mot de passe
             nukeString(vaultPWD,bt_strlen(vaultPWD));
             free(vaultPWD);
-            print_INF("Remember or write down your master key, if you lost it NO RECOVERY POSSIBLE");
+            print_INF("Remember or write down your master key, if you lose it, NO RECOVERY IS POSSIBLE");
             printf("Enter the new password of the vault : ");
             state = bt_fgetss(&vaultPWD);
             if(state == 1){
@@ -1582,6 +1627,7 @@ int main(int argc, char *argv[]) {
                 uint8_tToZero(vault_Decrypted_b,vault_Decrypted_b_size);
                 free(vault_Decrypted_b);
                 free(vaultPath);
+                free(vaultName);
                 return 1;
             }else if(state != 0){
                 if(state == 3){
@@ -1594,6 +1640,7 @@ int main(int argc, char *argv[]) {
                 uint8_tToZero(vault_Decrypted_b,vault_Decrypted_b_size);
                 free(vault_Decrypted_b);
                 free(vaultPath);
+                free(vaultName);
                 return 1;
             }
             printf("Enter the new password of the vault again : ");
@@ -1607,6 +1654,7 @@ int main(int argc, char *argv[]) {
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
                 free(vaultPWD);
                 free(vaultPath);
+                free(vaultName);
                 return 1;
             }else if(state != 0){
                 if(state == 3){
@@ -1621,11 +1669,12 @@ int main(int argc, char *argv[]) {
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
                 free(vaultPWD);
                 free(vaultPath);
+                free(vaultName);
                 return 1;
             }
 
             if(bt_strcmp(vaultPWD,buffer) != 0){
-                print_WRN("The two password are not the same");
+                print_WRN("The two passwords are not the same");
                 uint8_tToZero(vault_Encrypted_b,vault_Encrypted_b_size);
                 free(vault_Encrypted_b);
                 uint8_tToZero(vault_Decrypted_b,vault_Decrypted_b_size);
@@ -1635,6 +1684,7 @@ int main(int argc, char *argv[]) {
                 free(vaultPWD);
                 free(buffer);
                 free(vaultPath);
+                free(vaultName);
                 return 1;
             }
             nukeString(buffer,bt_strlen(buffer));
@@ -1653,6 +1703,7 @@ int main(int argc, char *argv[]) {
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
                 free(vaultPWD);
                 free(vaultPath);
+                free(vaultName);
                 return 1;
             }
 
@@ -1666,11 +1717,12 @@ int main(int argc, char *argv[]) {
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
                 free(vaultPWD);
                 free(vaultPath);
+                free(vaultName);
                 return 1;
             }
 
-            print_SUC("The vault '%s' have successfully change password",displayName);
-            bt_logAction('!',displayName,1);
+            print_SUC("The password of the vault '%s' has been successfully changed",vaultName);
+            bt_logAction('!',vaultName,1);
 
             uint8_tToZero(vault_Encrypted_b,vault_Encrypted_b_size);
             free(vault_Encrypted_b);
@@ -1679,6 +1731,7 @@ int main(int argc, char *argv[]) {
             nukeString(vaultPWD,bt_strlen(vaultPWD));
             free(vaultPWD);
             free(vaultPath);
+            free(vaultName);
         }else{
 
         }
@@ -1690,7 +1743,7 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
         }else if(isOneOfThemEqual(argv[1],3,"--help","-h","-H")){
-            if(bt_printHelp()){
+            if(bt_printHelpGeneral()){
                 return 1;
             }
         }else if(isOneOfThemEqual(argv[1],3,"--version","-v","-V")){
@@ -1710,6 +1763,8 @@ int main(int argc, char *argv[]) {
 
 static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m){
     int state = 0;
+
+    int paramVAULT = 0;
     int paramAPP = 0;
     int paramID = 0;
     int paramNOTE = 0;
@@ -1742,30 +1797,30 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
         for(int i=2;i<argc;i++){
             if(isOneOfThemEqual(argv[i],2,"--length","-len")){
                 if(lenP == 1){
-                    print_WRN("Parameter '%s' already use",argv[i]);
+                    print_WRN("Parameter '%s' already used",argv[i]);
                     bt_deepFree(numOfTags, (void**)tags);
                     bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
                     return 1;
                 }
                 lenP = 1;
                 if(i+1 >= argc){
-                    print_WRN("Lenght value missing after '%s' flags",argv[i]);
+                    print_WRN("Length value missing after '%s' flag",argv[i]);
                     return 1;
                 }
                 if(argv[i+1][0] == '-'){
-                    print_WRN("Must enter a valide number after '%s' flag",argv[i]);
+                    print_WRN("Must enter a valid number after '%s' flag",argv[i]);
                     return 1;
                 }
                 int lengthARGV;
                 state = bt_strtoi(argv[i+1],&lengthARGV);
                 if(state == 1){
-                    print_WRN("Not an valide entry for '%s' value",argv[i]);
+                    print_WRN("Not a valid entry for '%s' value",argv[i]);
                     return 1;
                 }else if(state == 2){
                     print_WRN("Not an integer");
                     return 1;
                 }else if(state == 3){
-                    print_WRN("Lenght too long to enter inside a integer (2147483648 char ... Seriously ?)");
+                    print_WRN("Length too long to fit in an integer (2147483648 chars... Seriously ?)");
                     return 1;
                 }
                 if(lengthARGV == 0){
@@ -1776,7 +1831,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                 i++;
             }else if(isOneOfThemEqual(argv[i],2,"--uppercase","-up")){
                 if(upP == 1){
-                    print_WRN("Parameter '%s' already use",argv[i]);
+                    print_WRN("Parameter '%s' already used",argv[i]);
                     bt_deepFree(numOfTags, (void**)tags);
                     bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
                     return 1;
@@ -1789,7 +1844,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                 }
             }else if(isOneOfThemEqual(argv[i],2,"--lowercase","-low")){
                 if(lowP == 1){
-                    print_WRN("Parameter '%s' already use",argv[i]);
+                    print_WRN("Parameter '%s' already used",argv[i]);
                     bt_deepFree(numOfTags, (void**)tags);
                     bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
                     return 1;
@@ -1802,7 +1857,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                 }
             }else if(isOneOfThemEqual(argv[i],2,"--digits","-dig")){
                 if(digP == 1){
-                    print_WRN("Parameter '%s' already use",argv[i]);
+                    print_WRN("Parameter '%s' already used",argv[i]);
                     bt_deepFree(numOfTags, (void**)tags);
                     bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
                     return 1;
@@ -1815,7 +1870,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                 }
             }else if(isOneOfThemEqual(argv[i],2,"--symbols","-sym")){
                 if(symP == 1){
-                    print_WRN("Parameter '%s' already use",argv[i]);
+                    print_WRN("Parameter '%s' already used",argv[i]);
                     bt_deepFree(numOfTags, (void**)tags);
                     bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
                     return 1;
@@ -1827,7 +1882,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                     sym = 1;
                 }
             }else{
-                print_WRN("Flag '%s' unknow or useless while generating a password",argv[i]);
+                print_WRN("Flag '%s' unknown or useless while generating a password",argv[i]);
                 return 1;
             }
         }
@@ -1843,26 +1898,69 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
         e->genParam.digits = dig;
         e->genParam.symbols = sym;
         return 0;
-    }if(m == shw){
-        if(argc == 4 && isOneOfThemEqual(argv[3],2,"--app","-a")){
-            return 0;
-        }
     }
 
-    for(int i=3;i<argc;i++){
-        if(isOneOfThemEqual(argv[i],2,"--app","-a")){
+    for(int i=2;i<argc;i++){
+        if(isOneOfThemEqual(argv[i],2,"--vault","-vlt")){
             if(i+1 >= argc || argv[i+1][0] == '-' || argv[i+1][0] == '\0' ){
-                // Il manque l'app dans la commande
-                print_WRN("App name missing after app balise");
+                print_WRN("Vault name missing after vault flag");
                 bt_deepFree(numOfTags, (void**)tags);
                 bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                free(e->vault);
+                return 1;
+            }
+            if(paramVAULT == 1){
+                // Param deja entrée
+                print_WRN("Parameter '%s' already used",argv[i]);
+                bt_deepFree(numOfTags, (void**)tags); 
+                bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                free(e->vault);
+                return 1;
+            }
+            paramVAULT = 1;
+            state = vaultAreadyCreated(argv[i+1]);
+            if(state == 0){
+                print_WRN("Vault '%s' does not exist",argv[i+1]);
+                bt_deepFree(numOfTags, (void**)tags); 
+                bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                free(e->vault);
+                return 1;
+            }else if(state == -1){
+                print_ERR(ERR_SYSTEM_MSG);
+                bt_deepFree(numOfTags, (void**)tags); 
+                bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                free(e->vault);
+                return 1;
+            }
+            // Copie : e->vault est toujours alloué (comme le vault par défaut), donc toujours à libérer
+            if(bt_strcpy(&e->vault,argv[i+1])){
+                LOG_ERROR("Error while copying a string (bt_strcpy)");
+                print_ERR(ERR_SYSTEM_MSG);
+                bt_deepFree(numOfTags, (void**)tags);
+                bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                free(e->vault);
+                return 1;
+            }
+            i++;
+        }else if(isOneOfThemEqual(argv[i],2,"--app","-a")){
+            if(i+1 >= argc || argv[i+1][0] == '-' || argv[i+1][0] == '\0' ){
+                if(m == shw){
+                    // 'shw --app' sans nom = liste des apps (comme 'shw' seul) : e->app reste NULL
+                    continue;
+                }
+                // Il manque l'app dans la commande
+                print_WRN("App name missing after app flag");
+                bt_deepFree(numOfTags, (void**)tags);
+                bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                free(e->vault);
                 return 1;
             }
             if(paramAPP == 1){
                 // Param deja entrée
-                print_WRN("Parameter '%s' already use",argv[i]);
+                print_WRN("Parameter '%s' already used",argv[i]);
                 bt_deepFree(numOfTags, (void**)tags); 
                 bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                free(e->vault);
                 return 1;
             }
             paramAPP = 1;
@@ -1880,16 +1978,18 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
             }
             if(i+1 >= argc || argv[i+1][0] == '-' || argv[i+1][0] == '\0' ){
                 // Il manque l'id dans la commande
-                print_WRN("ID name missing after ID balise");
+                print_WRN("ID name missing after ID flag");
                 bt_deepFree(numOfTags, (void**)tags);
                 bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                free(e->vault);
                 return 1;
             }
             if(paramID == 1){
                 // Param deja entrée
-                print_WRN("Parameter '%s' already use",argv[i]);
+                print_WRN("Parameter '%s' already used",argv[i]);
                 bt_deepFree(numOfTags, (void**)tags);
                 bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                free(e->vault);
                 return 1;
             }
             paramID = 1;
@@ -1897,7 +1997,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
             i++;
         }else if(isOneOfThemEqual(argv[i],2,"--note","-n")){
             if(m == dlt){
-                print_WRN("The parameter '--note' is useless for the methode dlt");
+                print_WRN("The parameter '--note' is useless for the dlt method");
                 if(i+1 < argc && !isFlag(argv[i+1])){
                     i++;
                 }
@@ -1917,7 +2017,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                     continue;
                 }
             }else if(m == shw){
-                print_WRN("The parameter '--note' is useless while exposing entry");
+                print_WRN("The parameter '--note' is useless while exposing an entry");
                 if(i+1 < argc && !isFlag(argv[i+1])){
                     i++;
                 }
@@ -1925,19 +2025,22 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
             }
             if(i+1 >= argc){
                 // Il manque la note dans la commande
-                print_WRN("Note missing after '--note' balise");
+                print_WRN("Note missing after '--note' flag");
                 bt_deepFree(numOfTags, (void**)tags);
+                free(e->vault);
                 return 1;
             }
             if(isFlag(argv[i+1])){
-                print_WRN("Note missing after '--note' balise");
+                print_WRN("Note missing after '--note' flag");
                 bt_deepFree(numOfTags, (void**)tags);
+                free(e->vault);
                 return 1;
             }
             if(paramNOTE == 1){
                 // Param deja entrée
-                print_WRN("Parameter '%s' already use",argv[i]);
+                print_WRN("Parameter '%s' already used",argv[i]);
                 bt_deepFree(numOfTags, (void**)tags);
+                free(e->vault);
                 return 1;
             }
             paramNOTE = 1;
@@ -1945,7 +2048,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
             i++;
         }else if(isOneOfThemEqual(argv[i],6,"--tags","-t","--add-tags","-at","--remove-tags","-rt")){
             if(m == dlt){
-                print_WRN("The parameter '--tags' is useless for the methode dlt");
+                print_WRN("The parameter '--tags' is useless for the dlt method");
                 for(int j=i+1;j<argc;j++){
                     if((argv[j])[0] == '-'){
                         break;
@@ -1971,24 +2074,27 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                 }
                 if(isOneOfThemEqual(argv[i],2,"--add-tags","-at")){
                     if(paramTAGS != 0){
-                        print_WRN("Multiple tags flag use, one single methode allowed");
+                        print_WRN("Multiple tag flags used, only one method allowed");
                         bt_deepFree(numOfTags, (void**)tags);
+                        free(e->vault);
                         return 1;
                     }
                     paramTAGS = 2;
                     e->tagsMethode = paramTAGS;
                 }else if(isOneOfThemEqual(argv[i],2,"--remove-tags","-rt")){
                     if(paramTAGS != 0){
-                        print_WRN("Multiple tags flag use, one single methode allowed");
+                        print_WRN("Multiple tag flags used, only one method allowed");
                         bt_deepFree(numOfTags, (void**)tags);
+                        free(e->vault);
                         return 1;
                     }
                     paramTAGS = 3;
                     e->tagsMethode = paramTAGS;
                 }else{
                     if(paramTAGS != 0){
-                        print_WRN("Multiple tags flag use, one single methode allowed");
+                        print_WRN("Multiple tag flags used, only one method allowed");
                         bt_deepFree(numOfTags, (void**)tags);
+                        free(e->vault);
                         return 1;
                     }
                     paramTAGS = 1;
@@ -1996,7 +2102,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                 }
             }else if(m == crt){
                 if(isOneOfThemEqual(argv[i],4,"--add-tags","-at","--remove-tags","-rt")){
-                    print_WRN("Tags modifing methode does not apply with the create methode");
+                    print_WRN("Tag modification flags do not apply to the create method");
                     for(int j=i+1;j<argc;j++){
                         if((argv[j])[0] == '-'){
                             break;
@@ -2006,14 +2112,15 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                     continue;
                 }
                 if(paramTAGS == 1){
-                    print_WRN("Parameter '%s' already use",argv[i]);
+                    print_WRN("Parameter '%s' already used",argv[i]);
                     bt_deepFree(numOfTags, (void**)tags);
+                    free(e->vault);
                     return 1;
                 }
                 paramTAGS = 1;
             }else if(m == shw){
                 if(isOneOfThemEqual(argv[i],4,"--add-tags","-at","--remove-tags","-rt")){
-                    print_WRN("Tags modifing methode does not apply with the show methode");
+                    print_WRN("Tag modification flags do not apply to the show method");
                     for(int j=i+1;j<argc;j++){
                         if((argv[j])[0] == '-'){
                             break;
@@ -2023,9 +2130,10 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                     continue;
                 }
                 if(paramTAGS == 1){
-                    print_WRN("Parameter '%s' already use",argv[i]);
+                    print_WRN("Parameter '%s' already used",argv[i]);
                     bt_deepFree(numOfTags, (void**)tags);
                     bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                    free(e->vault);
                     return 1;
                 }
                 if(paramHISTORY == 1){
@@ -2040,9 +2148,10 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                 if((argv[j])[0] == '-'){
                     if(isOneOfThemEqual(argv[j],2,"--and","--or")){
                         if(m != shw){
-                            print_WRN("Flags '--and' or '--or' are valid only for methode show");
+                            print_WRN("Flags '--and' or '--or' are only valid for the show method");
                             bt_deepFree(numOfTags, (void**)tags);
                             bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                            free(e->vault);
                             return 1;
                         }else{
                             if(bt_strcmp(argv[j],"--and") == 0){
@@ -2051,9 +2160,10 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                                     numOfTags ++;
                                     continue;
                                 }else{
-                                    print_WRN("One single operator is autorise inside --tags flag");
+                                    print_WRN("Only one operator is allowed inside --tags flag");
                                     bt_deepFree(numOfTags, (void**)tags);
                                     bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                                    free(e->vault);
                                     return 1;
                                 }
                             }else if(bt_strcmp(argv[j],"--or") == 0){
@@ -2063,9 +2173,10 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                                     numOfTags ++;
                                     continue;
                                 }else{
-                                    print_WRN("One single operator is autorise inside --tags flag");
+                                    print_WRN("Only one operator is allowed inside --tags flag");
                                     bt_deepFree(numOfTags, (void**)tags);
                                     bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                                    free(e->vault);
                                     return 1;
                                 }
                             }
@@ -2076,8 +2187,9 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                 numOfTags ++;
             }
             if(numOfTags-containOperator == 0){
-                print_WRN("No tag provided after tags balise");
+                print_WRN("No tag provided after tags flag");
                 bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                free(e->vault);
                 return 1;
             }
             char** tmp = realloc(tags,(numOfTags-containOperator) * sizeof(char*));
@@ -2085,6 +2197,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                 print_ERR("Error while allocating tags memory");
                 bt_deepFree(numOfTags-containOperator, (void**)tags);
                 bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                free(e->vault);
                 return 1;
             }
             tags = tmp;
@@ -2098,6 +2211,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                     print_WRN("Empty tag");
                     bt_deepFree(numOfTags-containOperator, (void**)tags);
                     bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                    free(e->vault);
                     return 1;
                 }
                 if(isOneOfThemEqual(argv[i+1+j],2,"--and","--or")){
@@ -2107,6 +2221,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                         print_WRN("Duplicated tag ('%s')",argv[i+1+j]);
                         bt_deepFree(numOfTags-containOperator, (void**)tags);
                         bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                        free(e->vault);
                         return 1;
                     }
                 
@@ -2115,6 +2230,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                         print_ERR("Error while allocating a tag memory");
                         bt_deepFree(numOfTags-containOperator, (void**)tags);
                         bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                        free(e->vault);
                         return 1;
                     }
                     indexTags ++;
@@ -2139,9 +2255,10 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                             numOfSearchedWord ++;
                             continue;
                         }else{
-                            print_WRN("One single operator is autorise inside --search flag");
+                            print_WRN("Only one operator is allowed inside --search flag");
                             bt_deepFree(numOfTags, (void**)tags);
                             bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                            free(e->vault);
                             return 1;
                         }
                     }else if(bt_strcmp(argv[j],"--or") == 0){
@@ -2151,9 +2268,10 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                             numOfSearchedWord ++;
                             continue;
                         }else{
-                            print_WRN("One single operator is autorise inside --search flag");
+                            print_WRN("Only one operator is allowed inside --search flag");
                             bt_deepFree(numOfTags, (void**)tags);
                             bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                            free(e->vault);
                             return 1;
                         }
                     }
@@ -2162,7 +2280,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                 numOfSearchedWord ++;
             }
             if(m == crt){
-                print_WRN("The parameter '--search' is useless while creating entry");
+                print_WRN("The parameter '--search' is useless while creating an entry");
                 i+= numOfSearchedWord;
                 continue;
             }else if(m == mdf){
@@ -2170,21 +2288,23 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                 i+= numOfSearchedWord;
                 continue;
             }else if(m == dlt){
-                print_WRN("The parameter '--search' is useless while deleting entry");
+                print_WRN("The parameter '--search' is useless while deleting an entry");
                 i+= numOfSearchedWord;
                 continue;
             }
             if(paramSEARCH == 1){
-                print_WRN("Parameter '%s' already use",argv[i]);
+                print_WRN("Parameter '%s' already used",argv[i]);
                 bt_deepFree(numOfTags, (void**)tags);
                 bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                free(e->vault);
                 return 1;
             }
             paramSEARCH = 1;
 
             if(numOfSearchedWord-containOperator == 0){
-                print_WRN("No word provided after search balise");
+                print_WRN("No word provided after search flag");
                 bt_deepFree(numOfTags, (void**)tags);
+                free(e->vault);
                 return 1;
             }
             char** tmp = realloc(searchedWords,(numOfSearchedWord-containOperator) * sizeof(char*));
@@ -2192,6 +2312,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                 print_ERR("Error while allocating words memory");
                 bt_deepFree(numOfSearchedWord, (void**)searchedWords);
                 bt_deepFree(numOfTags,(void**)tags);
+                free(e->vault);
                 return 1;
             }
             searchedWords = tmp;
@@ -2208,6 +2329,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                         print_ERR("Error while allocating a words memory");
                         bt_deepFree(numOfSearchedWord-containOperator, (void**)searchedWords);
                         bt_deepFree(numOfTags,(void**)tags);
+                        free(e->vault);
                         return 1;
                     }
                     indexSearchedWord++;
@@ -2221,19 +2343,20 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
             e->searchedWords = searchedWords;
         }else if(isOneOfThemEqual(argv[i],2,"--show","-sh")){
             if(m == crt){
-                print_WRN("The parameter '--show' is useless while creating entry");
+                print_WRN("The parameter '--show' is useless while creating an entry");
                 continue;
             }else if(m == mdf){
                 print_WRN("The parameter '--show' is useless while modifying an entry");
                 continue;
             }else if(m == dlt){
-                print_WRN("The parameter '--show' is useless while deleting entry");
+                print_WRN("The parameter '--show' is useless while deleting an entry");
                 continue;
             }
             if(paramSHOW == 1){
-                print_WRN("Parameter '%s' already use",argv[i]);
+                print_WRN("Parameter '%s' already used",argv[i]);
                 bt_deepFree(numOfTags, (void**)tags);
                 bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                free(e->vault);
                 return 1;
             }
             paramSHOW = 1;
@@ -2261,8 +2384,9 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
             }
 
             if(paramNewPwd == 1){
-                print_WRN("Parameter '%s' already use",argv[i]);
+                print_WRN("Parameter '%s' already used",argv[i]);
                 bt_deepFree(numOfTags, (void**)tags);
+                free(e->vault);
                 return 1;
             }
             if(i+1 < argc){
@@ -2276,65 +2400,72 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
             continue;
         }else if(isOneOfThemEqual(argv[i],2,"--history","-h")){
             if(m != shw){
-                print_WRN("Flag '--history' useless outside shw methode");
+                print_WRN("Flag '--history' is useless outside the shw method");
                 continue;
             }
             if(paramHISTORY == 1){
                 // Param deja entrée
-                print_WRN("Parameter '%s' already use",argv[i]);
+                print_WRN("Parameter '%s' already used",argv[i]);
                 bt_deepFree(numOfTags, (void**)tags); 
                 bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                free(e->vault);
                 return 1;
             }
             paramHISTORY = 1;
             if(paramNOTE == 1 || paramTAGS == 1){
-                print_WRN("Parameter outside '--app' and '--id' is useless with the flag '--history'");
+                print_WRN("Parameters other than '--app' and '--id' are useless with the flag '--history'");
             }
             e->history = 1;
         }else if(m == mdf){
             if(isOneOfThemEqual(argv[i],2,"--new-app","-na")){
                 if(i+1 >= argc || argv[i+1][0] == '-' || argv[i+1][0] == '\0'){
                     // Il manque le nom de la nouvelle app
-                    print_WRN("App name missing after new app name balise");
+                    print_WRN("App name missing after new app name flag");
                     bt_deepFree(numOfTags, (void**)tags);
+                    free(e->vault);
                     return 1;
                 }
                 if(paramNewID == 1){
-                    print_WRN("conflict of parameter, '--new-id' already typed");
+                    print_WRN("Parameter conflict, '--new-id' already typed");
                     bt_deepFree(numOfTags, (void**)tags);
+                    free(e->vault);
                     return 1;
                 }
                 if(paramNewApp == 1){
-                    print_WRN("Parameter '%s' already use",argv[i]);
+                    print_WRN("Parameter '%s' already used",argv[i]);
                     bt_deepFree(numOfTags, (void**)tags);
+                    free(e->vault);
                     return 1;
                 }
                 paramNewApp = 1;
                 if(paramID == 1 || paramNOTE == 1 || paramTAGS != 0 || paramNewPwd == 1){
-                    print_WRN("All parameter outside '--app' and '--new-app' is useless while changing the name of an app");
+                    print_WRN("All parameters other than '--app' and '--new-app' are useless while changing the name of an app");
                 }
                 e->newAppName = argv[i+1];
                 i++;
             }else if(isOneOfThemEqual(argv[i],2,"--new-id","-ni")){
                 if(i+1 >= argc || argv[i+1][0] == '-' || argv[i+1][0] == '\0'){
                     // Il manque le nouvel ID dans la commande
-                    print_WRN("ID missing after new ID name balise");
+                    print_WRN("ID missing after new ID name flag");
                     bt_deepFree(numOfTags, (void**)tags);
+                    free(e->vault);
                     return 1;
                 }
                 if(paramNewApp == 1){
-                    print_WRN("conflict of parameter, '--new-app' already typed");
+                    print_WRN("Parameter conflict, '--new-app' already typed");
                     bt_deepFree(numOfTags, (void**)tags);
+                    free(e->vault);
                     return 1;
                 }
                 if(paramNewID == 1){
-                    print_WRN("Parameter '%s' already use",argv[i]);
+                    print_WRN("Parameter '%s' already used",argv[i]);
                     bt_deepFree(numOfTags, (void**)tags);
+                    free(e->vault);
                     return 1;
                 }
                 paramNewID = 1;
                 if(paramNOTE == 1 || paramTAGS != 0 || paramNewApp == 1 || paramNewPwd == 1){
-                    print_WRN("All parameter outside '--app','--id' and '--new-id' is useless while changing the ID of an entry");
+                    print_WRN("All parameters other than '--app', '--id' and '--new-id' are useless while changing the ID of an entry");
                 }
                 e->newIDName = argv[i+1];
                 i++;
@@ -2342,6 +2473,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                 // Commande non reconnue
                 print_WRN("Argument '%s' does not exist for the command '%s'",argv[i],argv[1]);
                 bt_deepFree(numOfTags, (void**)tags);
+                free(e->vault);
                 return 1;
             }
         }else{
@@ -2349,48 +2481,91 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
             print_WRN("Argument '%s' does not exist for the command '%s'",argv[i],argv[1]);
             bt_deepFree(numOfTags, (void**)tags);
             bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+            free(e->vault);
             return 1;
         }
     }
 
+    // Vérification du vault
+    if(paramVAULT == 0){
+        char* buffer_vault = NULL;
+        if(getDefaultVault(&buffer_vault)){
+            print_ERR(ERR_SYSTEM_MSG);
+            bt_deepFree(e->nbOfTags,(void**)tags);
+            free(e->vault);
+            return 1;
+        }
+        if(bt_strcmp(buffer_vault,"\0") == 0){
+            print_INF("No default vault set, use '--vault'");
+            bt_deepFree(e->nbOfTags,(void**)tags);
+            free(buffer_vault);
+            free(e->vault);
+            return 1;
+        }
+        state = vaultAreadyCreated(buffer_vault);
+        if(state == -1){
+            print_ERR(ERR_SYSTEM_MSG);
+            bt_deepFree(e->nbOfTags,(void**)tags);
+            free(buffer_vault);
+            free(e->vault);
+            return 1;
+        }else if(state == 0){
+            print_WRN("Default vault '%s' (default_vault in conf.json) does not exist",buffer_vault);
+            bt_deepFree(e->nbOfTags,(void**)tags);
+            free(buffer_vault);
+            free(e->vault);
+            return 1;
+        }
+        e->vault = buffer_vault;
+    }
+    
+
     // Vérification selon le type de methode
     if(m == crt){
         if(paramAPP == 0 && paramID == 0){
-            print_WRN("--app and --id parameter missing");
+            print_WRN("--app and --id parameters missing");
             bt_deepFree(e->nbOfTags,(void**)tags);
+            free(e->vault);
             return 1;
         }else if(paramAPP == 0){
             print_WRN("--app parameter missing");
             bt_deepFree(e->nbOfTags,(void**)tags);
+            free(e->vault);
             return 1;
         }else if(paramID == 0){
             print_WRN("--id parameter missing");
             bt_deepFree(e->nbOfTags,(void**)tags);
+            free(e->vault);
             return 1;
         }
     }if(m == dlt){
         if(paramAPP == 0){
             print_WRN("--app parameter missing");
+            free(e->vault);
             return 1;
         }
     }if(m == mdf){
         if(paramAPP == 0){
             print_WRN("--app parameter missing");
             bt_deepFree(e->nbOfTags,(void**)tags);
+            free(e->vault);
             return 1;
         }
         if(paramNewID == 1 && paramID == 0){
             print_WRN("--id parameter missing");
             bt_deepFree(e->nbOfTags,(void**)tags);
+            free(e->vault);
             return 1;
         }
         if(paramNewApp == 0 && paramNewID == 0 && paramID == 0){
             print_WRN("--id parameter missing");
             bt_deepFree(e->nbOfTags,(void**)tags);
+            free(e->vault);
             return 1;
         }
         if(paramNewApp == 0 && paramNewID == 0 && paramNOTE == 0 && paramTAGS == 0 && paramNewPwd == 0){
             print_WRN("Nothing to modify, use '--note', '--tags', '--add-tags', '--remove-tags', '--password', '--new-app' or '--new-id'");
+            free(e->vault);
             return 1;
         }
 
@@ -2416,11 +2591,13 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                 print_WRN("--app parameter missing");
                 bt_deepFree(e->nbOfTags,(void**)tags);
                 bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                free(e->vault);
                 return 1;
             }else if(paramID == 0){
                 print_WRN("--id parameter missing");
                 bt_deepFree(e->nbOfTags,(void**)tags);
                 bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                free(e->vault);
                 return 1;
             }
             if(paramSEARCH == 1){
@@ -2428,15 +2605,17 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
             }
         }else{
             if(paramTAGS == 1 && paramSEARCH == 1){
-                print_WRN("conflict of parameter, '--search' and '--tags' can't be used together");
+                print_WRN("Parameter conflict, '--search' and '--tags' can't be used together");
                 bt_deepFree(e->nbOfTags,(void**)tags);
                 bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                free(e->vault);
                 return 1;
             }
             if((paramTAGS == 1 || paramSEARCH == 1) && (paramAPP == 1 || paramID == 1)){
                 print_WRN("'--app' and '--id' can't be used with '--tags' or '--search'");
                 bt_deepFree(e->nbOfTags,(void**)tags);
                 bt_deepFree(e->nbOfSearchedWord,(void**)searchedWords);
+                free(e->vault);
                 return 1;
             }
         }
@@ -2464,14 +2643,14 @@ static int witchBox(CShieldParams p){
 
 int AES_GCM_Decrypt_returnCodeHandler(int code){
     if(code == AES_ERR_PARAM){
-        print_ERR("One of the parameter of AES_GCM_Decrypt is a null pointer");
+        print_ERR("One of the parameters of AES_GCM_Decrypt is a null pointer");
         return 1;
     }else if(code == AES_ERR_VERSION){
-        print_WRN("The encrypting file version is not the same as AES version");
+        print_WRN("The encrypted file version is not the same as the AES version");
         return 1;
         // A changée pour compatiblitée plus tard
     }else if(code == AES_ERR_MEMOIRE){
-        print_ERR("Error occured while allocating memory");
+        print_ERR("Error occurred while allocating memory");
         return 1;
     }else if(code == AES_ERR_MDP){
         print_WRN("Wrong password");
@@ -2484,7 +2663,7 @@ int AES_GCM_Decrypt_returnCodeHandler(int code){
         print_ERR("The vault file is not valid encrypted data (too short or corrupted)");
         return 1;
     }else if(code != AES_OK){
-        print_ERR("An unknow error occured...");
+        print_ERR("An unknown error occurred...");
         return 1;
     }
 
@@ -2493,19 +2672,19 @@ int AES_GCM_Decrypt_returnCodeHandler(int code){
 
 int AES_GCM_Encrypt_returnCodeHandler(int code){
     if(code == AES_ERR_PARAM){
-        print_ERR("One of the parameter of AES_GCM_Encrypt is a null pointer");
+        print_ERR("One of the parameters of AES_GCM_Encrypt is a null pointer");
         return 1;
     }else if(code == AES_ERR_TAILLE){
-        print_ERR("The size of the vault exed 64 GO");
+        print_ERR("The size of the vault exceeds 64 GB");
         return 1;
     }else if(code == AES_ERR_ALEA){
-        print_ERR("An error whith random occured (urandom or BCryptGenRandom)");
+        print_ERR("An error occurred during random generation (urandom or BCryptGenRandom)");
         return 1;
     }else if(code == AES_ERR_MEMOIRE){
-        print_ERR("Error occured while allocating memory");
+        print_ERR("Error occurred while allocating memory");
         return 1;
     }else if(code != AES_OK){
-        print_ERR("An unknow error occured...");
+        print_ERR("An unknown error occurred...");
         return 1;
     }
 
@@ -2523,10 +2702,10 @@ static int isTagAlreadyHere(char** tags,size_t numberOfTags,char* newTag){
 }
 
 static int isFlag(const char* str){
-    return isOneOfThemEqual(str,26,"--app","-a","--id","-i","--note","-n","--tags","-t",
+    return isOneOfThemEqual(str,28,"--app","-a","--id","-i","--note","-n","--tags","-t",
                             "--add-tags","-at","--remove-tags","-rt","--new-app","-na",
                             "--new-id","-ni","--password","-p","--search","-se",
-                            "--and","--or","--show","-sh","--history","-h");
+                            "--and","--or","--show","-sh","--history","-h","--vault","-vlt");
 }
 
 static int verifyAndCreatingFolder(char** finalPath,char* base,char* nameOfFolder){
@@ -2562,7 +2741,7 @@ static int verifyAndCreatingFolder(char** finalPath,char* base,char* nameOfFolde
 static int setUp(){
     char* dir = NULL;
     if(getCShieldDir(&dir)){
-        LOG_ERROR("Something when wrong during the setup ...");
+        LOG_ERROR("Something went wrong during the setup ...");
         return 1;
     }
 
@@ -2590,14 +2769,14 @@ static int setUp(){
     char conf_json[217] = "{\"version\":0.1,\"default_vault\":\"\",\"vaults_dir_path\":\"\",\"log_action\":false,\"log_action_path\":\"\",\"pbkdf2_iterations\":600000,\"generator\":{\"length\":20,\"uppercase\":true,\"lowercase\":true,\"digits\":true,\"symbols\":true}}\0";
     JsonValue conf_v = initCson(conf_json);
     if(conf_v.type == JSON_ERROR){
-        LOG_ERROR("Something when wrong during the initialisation of a JsonValue");
+        LOG_ERROR("Something went wrong during the initialisation of a JsonValue");
         free(vaultPath);
         free(logPath);
         return 1;
     }
 
     if(bt_strcat(&logPath,"/action.log")){
-        LOG_ERROR("Something when wrong during the concatenation of a string (log action)");
+        LOG_ERROR("Something went wrong during the concatenation of a string (log action)");
         freeValue(conf_v);
         free(vaultPath);
         free(logPath);
@@ -2616,7 +2795,7 @@ static int setUp(){
 
     char* path_confJson = NULL;
     if(getConfPath(&path_confJson)){
-        LOG_ERROR("Something when wrong while creating the path of the config");
+        LOG_ERROR("Something went wrong while creating the path of the config");
         freeValue(conf_v);
         return 1;
     }
@@ -2628,13 +2807,13 @@ static int setUp(){
         return 1;
     }
     if(fprintfValue(conf_f,conf_v)){
-        LOG_ERROR("Something when wrong while writing inside conf.json");
+        LOG_ERROR("Something went wrong while writing inside conf.json");
         fclose(conf_f);
         free(path_confJson);
         freeValue(conf_v);
         return 1;
     }
-    print_SUC("Creating of the json config (%s) was a success",path_confJson);
+    print_SUC("JSON config (%s) successfully created",path_confJson);
 
     fclose(conf_f);
     free(path_confJson);

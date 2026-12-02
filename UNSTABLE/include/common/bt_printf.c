@@ -1591,7 +1591,7 @@ int bt_printInfo(){
     // On récupére le JSON
     JsonValue conf = initCsonFromFile(configPath);
     if(conf.type == JSON_ERROR){
-        print_ERR("No config json found in %s - Erreur CSON",configPath);
+        print_ERR("No config json found in %s - CSON error",configPath);
         free(configPath);
         return 1;
     }else if(conf.type != JSON_OBJECT){
@@ -1803,65 +1803,6 @@ int bt_printInfo(){
     return 0;
 }
 
-int bt_printHelp(){
-    printf("\n");
-    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help");printf("\n");
-    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
-    printf_RGB(148,163,184,"  Usage       ");printf("cshield <command> <vault> [options]\n");
-    printf("              cshield gen [options]\n");
-    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
-    printf_RGB(148,163,184,"  Commands");printf("\n");
-    printf_RGB(96,165,250,"  %-9s%-6s","create","crt");printf_RGB(148,163,184,"Add an entry to a vault");printf("\n");
-    printf_RGB(96,165,250,"  %-9s%-6s","modify","mdf");printf_RGB(148,163,184,"Change an entry, rename an application or an ID");printf("\n");
-    printf_RGB(96,165,250,"  %-9s%-6s","delete","dlt");printf_RGB(148,163,184,"Remove an entry, or a whole application");printf("\n");
-    printf_RGB(96,165,250,"  %-9s%-6s","show","shw");printf_RGB(148,163,184,"Show entries or search (alone: list the apps)");printf("\n");
-    printf_RGB(96,165,250,"  %-9s%-6s","generate","gen");printf_RGB(148,163,184,"Generate a password (no vault needed)");printf("\n");
-    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
-    printf_RGB(148,163,184,"  Vaults");printf("\n");
-    printf_RGB(96,165,250,"  %-9s%-9s","init","<vault>");printf_RGB(148,163,184,"Create a vault");printf("\n");
-    printf_RGB(96,165,250,"  %-9s%-9s","vaults","");printf_RGB(148,163,184,"List the vaults and their size");printf("\n");
-    printf_RGB(96,165,250,"  %-9s%-9s","password","<vault>");printf_RGB(148,163,184,"Change the master password of a vault");printf("\n");
-    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
-    printf_RGB(148,163,184,"  Options");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--app","-a");printf_RGB(148,163,184,"Application name");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--id","-i");printf_RGB(148,163,184,"Entry identifier");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--note","-n");printf_RGB(148,163,184,"Note");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--tags","-t");printf_RGB(148,163,184,"Tags (modify replaces all, show filters)");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--add-tags","-at");printf_RGB(148,163,184,"Add tags (modify only)");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--remove-tags","-rt");printf_RGB(148,163,184,"Remove tags (modify only)");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--new-app","-na");printf_RGB(148,163,184,"Rename an application (modify only)");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--new-id","-ni");printf_RGB(148,163,184,"Rename an entry (modify only)");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--password","-p");printf_RGB(148,163,184,"Set or change the password (create and modify only)");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--search","-se");printf_RGB(148,163,184,"Search words (show only)");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--and","");printf_RGB(148,163,184,"Match ALL tags / words (default, show only)");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--or","");printf_RGB(148,163,184,"Match ANY tag / word (show only)");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--show","-sh");printf_RGB(148,163,184,"Display passwords in clear (show only)");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--history","-h");printf_RGB(148,163,184,"Password history, with --app and --id (show only)");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--length","-len");printf_RGB(148,163,184,"Password length (generate only)");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--uppercase","-up");printf_RGB(148,163,184,"Toggle A-Z (generate only)");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--lowercase","-low");printf_RGB(148,163,184,"Toggle a-z (generate only)");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--digits","-dig");printf_RGB(148,163,184,"Toggle 0-9 (generate only)");printf("\n");
-    printf_RGB(96,165,250,"  %-15s%-6s","--symbols","-sym");printf_RGB(148,163,184,"Toggle symbols (generate only)");printf("\n");
-    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
-    printf_RGB(148,163,184,"  Examples");printf("\n");
-    printf_RGB(74,222,128,"  cshield crt perso --app Google --id main --tags mail perso");printf("\n");
-    printf_RGB(74,222,128,"  cshield mdf perso --app Google --id main --add-tags work");printf("\n");
-    printf_RGB(74,222,128,"  cshield mdf perso --app Google --new-app Gmail");printf("\n");
-    printf_RGB(74,222,128,"  cshield dlt perso --app Google --id main");printf("\n");
-    printf_RGB(74,222,128,"  cshield shw perso");printf("\n");
-    printf_RGB(74,222,128,"  cshield shw perso --app Google --id main --show");printf("\n");
-    printf_RGB(74,222,128,"  cshield shw perso --app Google --id main --history");printf("\n");
-    printf_RGB(74,222,128,"  cshield shw perso --tags mail perso --or");printf("\n");
-    printf_RGB(74,222,128,"  cshield shw perso --search server");printf("\n");
-    printf_RGB(74,222,128,"  cshield gen --length 24");printf("\n");
-    printf_RGB(74,222,128,"  cshield vaults");printf("\n");
-    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
-    print_INF("Deleting without --id removes ALL entries of the application");
-    print_INF("'-i' alone shows the configuration, after a command it means --id");
-    print_INF("'generate' uses the conf.json defaults, flags toggle them");
-    return 0;
-}
-
 int bt_printVersion(){
     printf("\n");
     printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  First CLI build");printf("\n");
@@ -1871,5 +1812,181 @@ int bt_printVersion(){
     printf_RGB(74,222,128,"  %-15s%-10.1f","CSON",VERSION_CSON);printf_RGB(148,163,184,"https://github.com/BetaTetras/CSON");printf("\n");
     printf_RGB(248,113,113,"  %-15s%-10d","AES-256-GCM",VERSION_AES);printf_RGB(148,163,184,"https://github.com/BetaTetras/AES-256-GCM");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    return 0;
+}
+
+// ── Aides par commande ──────────────────────────────────────────────
+// Même présentation pour toutes : en-tête, usage, options, exemples, remarques.
+
+int bt_printHelpGeneral(){
+    printf("\n");
+    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Usage       ");printf("cshield <command> [--vault <vault>] [options]\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Entries");printf("\n");
+    printf_RGB(96,165,250,"  %-9s%-6s","create","crt");printf_RGB(148,163,184,"Add an entry");printf("\n");
+    printf_RGB(96,165,250,"  %-9s%-6s","modify","mdf");printf_RGB(148,163,184,"Change an entry, rename an application or an ID");printf("\n");
+    printf_RGB(96,165,250,"  %-9s%-6s","delete","dlt");printf_RGB(148,163,184,"Remove an entry or a whole application");printf("\n");
+    printf_RGB(96,165,250,"  %-9s%-6s","show","shw");printf_RGB(148,163,184,"List, show or search entries");printf("\n");
+    printf_RGB(148,163,184,"  Vaults");printf("\n");
+    printf_RGB(96,165,250,"  %-15s","init");printf_RGB(148,163,184,"Create a vault");printf("\n");
+    printf_RGB(96,165,250,"  %-15s","vaults");printf_RGB(148,163,184,"List the vaults");printf("\n");
+    printf_RGB(96,165,250,"  %-15s","password");printf_RGB(148,163,184,"Change the master password of a vault");printf("\n");
+    printf_RGB(148,163,184,"  Tools");printf("\n");
+    printf_RGB(96,165,250,"  %-9s%-6s","generate","gen");printf_RGB(148,163,184,"Generate a password");printf("\n");
+    printf_RGB(96,165,250,"  %-15s","--info / -i");printf_RGB(148,163,184,"Show the configuration");printf("\n");
+    printf_RGB(96,165,250,"  %-15s","--version / -v");printf_RGB(148,163,184,"Show the version");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    print_INF("Details of a command : cshield <command> --help");
+    print_INF("Without --vault, commands use default_vault from conf.json");
+    return 0;
+}
+
+int bt_printHelpCrt(){
+    printf("\n");
+    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help · create (crt)");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Usage       ");printf("cshield crt --app <app> --id <id> [options]\n");
+    printf_RGB(148,163,184,"              Add a new entry to a vault\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Required");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--app","-a");printf_RGB(148,163,184,"Application name");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--id","-i");printf_RGB(148,163,184,"Entry identifier (login, mail...)");printf("\n");
+    printf_RGB(148,163,184,"  Options");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--password","-p");printf_RGB(148,163,184,"Type the password (asked after, never in the command)");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--tags","-t");printf_RGB(148,163,184,"One or more tags");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--note","-n");printf_RGB(148,163,184,"Free note");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--vault","-vlt");printf_RGB(148,163,184,"Vault to use (default: default_vault)");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Examples");printf("\n");
+    printf_RGB(74,222,128,"  cshield crt --app Google --id main --password");printf("\n");
+    printf_RGB(74,222,128,"  cshield crt --app Google --id main --tags mail perso --note \"phone 2FA\"");printf("\n");
+    printf_RGB(74,222,128,"  cshield crt --vault pro --app Github --id work");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    print_INF("Without --password, CShield offers to generate one (conf.json settings)");
+    return 0;
+}
+
+int bt_printHelpMdf(){
+    printf("\n");
+    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help · modify (mdf)");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Usage       ");printf("cshield mdf --app <app> --id <id> <changes>\n");
+    printf("              cshield mdf --app <app> --new-app <name>\n");
+    printf("              cshield mdf --app <app> --id <id> --new-id <name>\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Change an entry (with --app and --id)");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--password","-p");printf_RGB(148,163,184,"New password (asked after, old one kept in history)");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--note","-n");printf_RGB(148,163,184,"Replace the note");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--tags","-t");printf_RGB(148,163,184,"Replace ALL the tags");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--add-tags","-at");printf_RGB(148,163,184,"Add tags");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--remove-tags","-rt");printf_RGB(148,163,184,"Remove tags");printf("\n");
+    printf_RGB(148,163,184,"  Rename (alone, nothing else)");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--new-app","-na");printf_RGB(148,163,184,"Rename an application (only with --app)");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--new-id","-ni");printf_RGB(148,163,184,"Rename an entry (with --app and --id)");printf("\n");
+    printf_RGB(148,163,184,"  Options");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--vault","-vlt");printf_RGB(148,163,184,"Vault to use (default: default_vault)");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Examples");printf("\n");
+    printf_RGB(74,222,128,"  cshield mdf --app Google --id main --password");printf("\n");
+    printf_RGB(74,222,128,"  cshield mdf --app Google --id main --add-tags work");printf("\n");
+    printf_RGB(74,222,128,"  cshield mdf --app Google --new-app Gmail");printf("\n");
+    printf_RGB(74,222,128,"  cshield mdf --app Gmail --id main --new-id perso");printf("\n");
+    return 0;
+}
+
+int bt_printHelpDlt(){
+    printf("\n");
+    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help · delete (dlt)");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Usage       ");printf("cshield dlt --app <app> [--id <id>]\n");
+    printf_RGB(148,163,184,"              Remove an entry, or every entry of an application\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Required");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--app","-a");printf_RGB(148,163,184,"Application name");printf("\n");
+    printf_RGB(148,163,184,"  Options");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--id","-i");printf_RGB(148,163,184,"Entry to remove (without it: the whole application)");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--vault","-vlt");printf_RGB(148,163,184,"Vault to use (default: default_vault)");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Examples");printf("\n");
+    printf_RGB(74,222,128,"  cshield dlt --app Google --id main");printf("\n");
+    printf_RGB(74,222,128,"  cshield dlt --app Google");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    print_WRN("Without --id, ALL entries of the application are removed (confirmation asked)");
+    print_INF("The last entry of an application removes the application too");
+    return 0;
+}
+
+int bt_printHelpShw(){
+    printf("\n");
+    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help · show (shw)");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Usage       ");printf("cshield shw                         ");printf_RGB(148,163,184,"list the applications\n");
+    printf("              cshield shw --app <app>             ");printf_RGB(148,163,184,"entries of an app\n");
+    printf("              cshield shw --app <app> --id <id>   ");printf_RGB(148,163,184,"one entry\n");
+    printf("              cshield shw --tags <tags...>        ");printf_RGB(148,163,184,"filter by tags\n");
+    printf("              cshield shw --search <words...>     ");printf_RGB(148,163,184,"search everywhere\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Options");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--app","-a");printf_RGB(148,163,184,"Application name");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--id","-i");printf_RGB(148,163,184,"Entry identifier (with --app)");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--tags","-t");printf_RGB(148,163,184,"Entries having these tags");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--search","-se");printf_RGB(148,163,184,"Entries containing these words");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--and","");printf_RGB(148,163,184,"ALL tags / words must match (default)");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--or","");printf_RGB(148,163,184,"ANY tag / word is enough");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--show","-sh");printf_RGB(148,163,184,"Display passwords in clear");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--history","-h");printf_RGB(148,163,184,"Password history (with --app and --id)");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--vault","-vlt");printf_RGB(148,163,184,"Vault to use (default: default_vault)");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Examples");printf("\n");
+    printf_RGB(74,222,128,"  cshield shw");printf("\n");
+    printf_RGB(74,222,128,"  cshield shw --app Google --id main --show");printf("\n");
+    printf_RGB(74,222,128,"  cshield shw --app Google --id main --history");printf("\n");
+    printf_RGB(74,222,128,"  cshield shw --tags mail perso --or");printf("\n");
+    printf_RGB(74,222,128,"  cshield shw --search server");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    print_INF("--tags and --search can't be used together, nor with --app / --id");
+    return 0;
+}
+
+int bt_printHelpGen(){
+    printf("\n");
+    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help · generate (gen)");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Usage       ");printf("cshield gen [options]\n");
+    printf_RGB(148,163,184,"              Generate a password, no vault needed\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Options");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--length","-len");printf_RGB(148,163,184,"Password length");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--uppercase","-up");printf_RGB(148,163,184,"Toggle A-Z");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--lowercase","-low");printf_RGB(148,163,184,"Toggle a-z");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--digits","-dig");printf_RGB(148,163,184,"Toggle 0-9");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--symbols","-sym");printf_RGB(148,163,184,"Toggle symbols");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Examples");printf("\n");
+    printf_RGB(74,222,128,"  cshield gen");printf("\n");
+    printf_RGB(74,222,128,"  cshield gen --length 32");printf("\n");
+    printf_RGB(74,222,128,"  cshield gen --length 12 --symbols");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    print_INF("Defaults come from conf.json, each flag switches its setting on/off");
+    return 0;
+}
+
+int bt_printHelpVaults(){
+    printf("\n");
+    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help · vaults");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Commands");printf("\n");
+    printf_RGB(96,165,250,"  %-37s","cshield init <name>");printf_RGB(148,163,184,"Create a vault");printf("\n");
+    printf_RGB(96,165,250,"  %-37s","cshield vaults");printf_RGB(148,163,184,"List the vaults and their size");printf("\n");
+    printf_RGB(96,165,250,"  %-37s","cshield password [--vault <name>]");printf_RGB(148,163,184,"Change the master password");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Examples");printf("\n");
+    printf_RGB(74,222,128,"  cshield init perso");printf("\n");
+    printf_RGB(74,222,128,"  cshield password --vault perso");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    print_INF("Name: not empty, not starting with '.', no / \\ : * ? \" < > |");
+    print_WRN("Master password lost = vault lost, NO RECOVERY POSSIBLE");
     return 0;
 }

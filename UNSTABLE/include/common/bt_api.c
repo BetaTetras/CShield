@@ -248,7 +248,7 @@ int modEntry(JsonValue *vaultRoot,CShieldParams entry,size_t* indexBadTag){
         newPaire.value = apps_p->value.object->listeOfPair[indexApp].value;
         state = modifyObject(apps_p->value.object,newPaire,indexApp);
         if(state == 1){
-            LOG_ERROR("Modifing value in an object failed (modifyObject)");
+            LOG_ERROR("Modifying a value in an object failed (modifyObject)");
             return 1;
         }
         return 0;
@@ -277,7 +277,7 @@ int modEntry(JsonValue *vaultRoot,CShieldParams entry,size_t* indexBadTag){
             newPaire.value = IDs_p->value.object->listeOfPair[indexID].value;
             state = modifyObject(IDs_p->value.object,newPaire,indexID);
             if(state == 1){
-                LOG_ERROR("Modifing value in an object failed (modifyObject)");
+                LOG_ERROR("Modifying a value in an object failed (modifyObject)");
                 return 1;
             }
             return 0;
@@ -292,7 +292,7 @@ int modEntry(JsonValue *vaultRoot,CShieldParams entry,size_t* indexBadTag){
 
                 JsonValue note_v;
                 if(newJsonString(&note_v,entry.note)){
-                    LOG_ERROR("newJsonValue have failed (newJsonString(&note_v,entry.note))");
+                    LOG_ERROR("newJsonValue failed (newJsonString(&note_v,entry.note))");
                     return 1;
                 }
                 freeValue(selectedObject->listeOfPair[indexNote].value);
@@ -323,7 +323,7 @@ int modEntry(JsonValue *vaultRoot,CShieldParams entry,size_t* indexBadTag){
                     for(size_t i=0;i<entry.nbOfTags;i++){
                         JsonValue tag;
                         if(newJsonString(&tag,entry.tags[i])){
-                            LOG_ERROR("newJsonValue have failed (newJsonString(&tag,entry.tags[i]))");
+                            LOG_ERROR("newJsonValue failed (newJsonString(&tag,entry.tags[i]))");
                             freeValue(newTags);
                             return 1;
                         }
@@ -343,7 +343,7 @@ int modEntry(JsonValue *vaultRoot,CShieldParams entry,size_t* indexBadTag){
                     for(size_t i = nomberDeTag;i<nomberDeTag+entry.nbOfTags;i++){
                         JsonValue newtag;
                         if(newJsonString(&newtag,entry.tags[i-nomberDeTag])){
-                            LOG_ERROR("newJsonValue have failed (newJsonString(&newtag,entry.tags[i-nomberDeTag]))");
+                            LOG_ERROR("newJsonValue failed (newJsonString(&newtag,entry.tags[i-nomberDeTag]))");
                             return 1;
                         }
                         if(getIndexFromArray(selectedObject->listeOfPair[indexTags].value.value.array,newtag) != (size_t)-1){
@@ -363,7 +363,7 @@ int modEntry(JsonValue *vaultRoot,CShieldParams entry,size_t* indexBadTag){
                     for(size_t i = 0;i<entry.nbOfTags;i++){
                         JsonValue targetTag;
                         if(newJsonString(&targetTag,entry.tags[i])){
-                            LOG_ERROR("newJsonValue have failed (newJsonString(&targetTag,entry.tags[i]))");
+                            LOG_ERROR("newJsonValue failed (newJsonString(&targetTag,entry.tags[i]))");
                             return 1;
                         }
                         size_t indexToErase = getIndexFromArray(selectedObject->listeOfPair[indexTags].value.value.array,targetTag);
@@ -388,7 +388,7 @@ int modEntry(JsonValue *vaultRoot,CShieldParams entry,size_t* indexBadTag){
             }
             char* updated_at_str = NULL;
             if(getTime(&updated_at_str)){
-                LOG_ERROR("Impossible to fetch actual time (getTime)");
+                LOG_ERROR("Impossible to fetch current time (getTime)");
                 return 1;
             }
             freeValue(selectedObject->listeOfPair[indexUpdated_at].value);
@@ -439,7 +439,7 @@ int modPassword(JsonObject *obj,char* newPassword){
         if(state == 1){
             freeValue(password_v);
             freeValue(oldPassword_v);
-            LOG_ERROR("Impossible to fetch actual time (getTime)");
+            LOG_ERROR("Impossible to fetch current time (getTime)");
             return 1;
         }
 
@@ -472,7 +472,7 @@ int modPassword(JsonObject *obj,char* newPassword){
     }
     JsonValue newPassword_v;
     if(newJsonString(&newPassword_v,newPassword)){
-        LOG_ERROR("newJsonValue have failed (newJsonString(&newPassword_v,newPassword))");
+        LOG_ERROR("newJsonValue failed (newJsonString(&newPassword_v,newPassword))");
         return 1;
     }
     freeValue(obj->listeOfPair[indexPassword].value);
@@ -816,7 +816,7 @@ int getMatchingTags(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,
     for(size_t i=0;i<apps_v->value.object->nbOfElement;i++){
         JsonValue* IDs_p = &apps_v->value.object->listeOfPair[i].value;
         if(IDs_p->type != JSON_OBJECT){
-            LOG_ERROR("JSON of the vault altered - IDs level value is not objects");
+            LOG_ERROR("JSON of the vault altered - IDs level value is not an object");
             for(size_t k=0;k<*numberOfEntry;k++){
                 bt_freeCShieldEntry(&(*e)[k]);
             }
@@ -829,7 +829,7 @@ int getMatchingTags(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,
         for(size_t j=0;j<IDs_p->value.object->nbOfElement;j++){
             JsonValue* Entries_p = &IDs_p->value.object->listeOfPair[j].value;
             if(Entries_p->type != JSON_OBJECT){
-                LOG_ERROR("JSON of the vault altered - Entries level value is not objects");
+                LOG_ERROR("JSON of the vault altered - Entries level value is not an object");
                 for(size_t k=0;k<*numberOfEntry;k++){
                     bt_freeCShieldEntry(&(*e)[k]);
                 }
@@ -942,7 +942,7 @@ int getMatchingWord(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,
     for(size_t i=0;i<apps_v->value.object->nbOfElement;i++){
         JsonValue* IDs_p = &apps_v->value.object->listeOfPair[i].value;
         if(IDs_p->type != JSON_OBJECT){
-            LOG_ERROR("JSON of the vault altered - IDs level value is not objects");
+            LOG_ERROR("JSON of the vault altered - IDs level value is not an object");
             for(size_t k=0;k<*numberOfEntry;k++){
                 bt_freeCShieldEntry(&(*e)[k]);
             }
@@ -955,7 +955,7 @@ int getMatchingWord(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,
         for(size_t j=0;j<IDs_p->value.object->nbOfElement;j++){
             JsonValue* Entries_p = &IDs_p->value.object->listeOfPair[j].value;
             if(Entries_p->type != JSON_OBJECT){
-                LOG_ERROR("JSON of the vault altered - Entries level value is not objects");
+                LOG_ERROR("JSON of the vault altered - Entries level value is not an object");
                 for(size_t k=0;k<*numberOfEntry;k++){
                     bt_freeCShieldEntry(&(*e)[k]);
                 }
@@ -1370,7 +1370,7 @@ int isMatchingVersion(JsonValue* vaultRoot){
         LOG_ERROR("Impossible to fetch the version of the vault");
         return 1;
     }else if(versionCShield != versionVault){
-        LOG_ERROR("Version of CShield and the vault different");
+        LOG_ERROR("CShield and vault versions are different");
         return 1;
     }
 
@@ -1508,7 +1508,7 @@ int generateNewBlankEntry(JsonObject* objDest){
     char* creationTime = NULL;
     if(getTime(&creationTime)){
         bt_multiFreeValue(6,&password_v,&note_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
-        LOG_ERROR("Impossible to fetch actual time (getTime)");
+        LOG_ERROR("Impossible to fetch current time (getTime)");
         return 1;
     }
     created_at_v.value.string = creationTime;
@@ -1516,7 +1516,7 @@ int generateNewBlankEntry(JsonObject* objDest){
     char* updateTime = NULL;
     if(getTime(&updateTime)){
         bt_multiFreeValue(6,&password_v,&note_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
-        LOG_ERROR("Impossible to fetch actual time (getTime)");
+        LOG_ERROR("Impossible to fetch current time (getTime)");
         return 1;
     }
     updated_at_v.value.string = updateTime;
@@ -1569,7 +1569,7 @@ int fillUpWithEntry(JsonObject* obj,CShieldParams entry){
             LOG_ERROR("Modification of password failed (modPassword)");
             return 1;
         }else if(state == 2){
-            LOG_ERROR("Password empty recorded");
+            LOG_ERROR("Empty password recorded");
             return 2;
         }
     }
@@ -1582,7 +1582,7 @@ int fillUpWithEntry(JsonObject* obj,CShieldParams entry){
         }
         JsonValue note_v;
         if(newJsonString(&note_v,entry.note)){
-            LOG_ERROR("newJsonValue have failed (newJsonString(&note_v,entry.note))");
+            LOG_ERROR("newJsonValue failed (newJsonString(&note_v,entry.note))");
             return 1;
         }
         freeValue(obj->listeOfPair[indexNote].value);
@@ -1604,7 +1604,7 @@ int fillUpWithEntry(JsonObject* obj,CShieldParams entry){
         for(size_t i=0;i< entry.nbOfTags;i++){
             JsonValue tag_v;
             if(newJsonString(&tag_v,entry.tags[i])){
-                LOG_ERROR("newJsonValue have failed (newJsonString(&tag_v,entry.tags[i]))");
+                LOG_ERROR("newJsonValue failed (newJsonString(&tag_v,entry.tags[i]))");
                 freeValue(newArray);
                 return 1;
             }
