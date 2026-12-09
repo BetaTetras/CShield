@@ -15,6 +15,14 @@
 #include "bt_string.h"
 #include "bt_memory.h"
 #include "bt_log.h"
+#include "bt_types.h"
+
+static int checkIntegrityApps(JsonValue* apps,CShieldIntegrityRes* res);
+static int checkIntegrityIDs(JsonValue* IDs,CShieldIntegrityRes* res);
+static int checkIntegrityEntry(JsonValue* entry,CShieldIntegrityRes* res);
+static int checkIntegrityTags(JsonArray* ary);
+static int checkIntegrityPasswordHistory(JsonArray* ary);
+
 
 // 64 MO =  67 108 864 O
 #define VAULT_MAX_SIZE (64L * 1024 * 1024)
@@ -267,6 +275,50 @@ int writeVault(const uint8_t* src,const size_t size,const char* path){
     return 0;
 }
 
+int eraseVault(const char* path){
+    FILE* f = fopen(path,"r+b");
+    if(f == NULL){
+        LOG_ERROR(strerror(errno));
+        return 1;
+    }
+
+    // 1. Écrasement du contenu par des zéros (par blocs)
+    int overwriteOK = 0;
+    if(fseek(f,0,SEEK_END) == 0){
+        long len = ftell(f);
+        if(len >= 0){
+            rewind(f);
+            uint8_t zeros[4096] = {0};
+            long left = len;
+            overwriteOK = 1;
+            while(left > 0){
+                size_t chunk = (left > (long)sizeof(zeros)) ? sizeof(zeros) : (size_t)left;
+                if(fwrite(zeros,1,chunk,f) != chunk){
+                    overwriteOK = 0;
+                    break;
+                }
+                left -= (long)chunk;
+            }
+            if(fflush(f) != 0){
+                overwriteOK = 0;
+            }
+        }
+    }
+    if(!overwriteOK){
+        LOG_ERROR("Error while overwriting the file before removing it");
+    }
+    if(fclose(f) != 0){
+        overwriteOK = 0;
+    }
+
+    // 2. Suppression (même si l'écrasement a échoué : mieux vaut ne pas laisser le fichier)
+    if(remove(path)){
+        LOG_ERROR(strerror(errno));
+        return 1;
+    }
+    return overwriteOK ? 0 : 2;
+}
+
 int getAllVaultNameAndSize(char*** dest,size_t** sizes,size_t* numberOfSize){
     if(dest == NULL || sizes == NULL || numberOfSize == NULL){
         LOG_ERROR("Destination null (dest == NULL)");
@@ -499,5 +551,176 @@ int initNewBlankVault(char* nomVault){
         return 1;
     }
     free(fullPath);
+    return 0;
+}
+
+int checkIntegrity(JsonValue* target,CShieldIntegrityRes* res){
+    if(target == NULL || res == NULL){
+        LOG_ERROR("Corrupted pointer (target == NULL || res == NULL)");
+        return 1;
+    }
+    *res = (CShieldIntegrityRes){0};
+
+    if(target->type != JSON_OBJECT){
+        res->integrityErrorMsg = "The vault root is not an object";
+        return 2;
+    }
+
+    JsonObject* root_obj = target->value.object;
+    res->fieldConcerned = "version";
+    size_t indexor = getIndexFromObjectWithKey(root_obj,"version");
+    if(indexor == (size_t)-1){
+        res->integrityErrorMsg = "Key not found";
+        return 2;
+    }
+    if(root_obj->listeOfPair[indexor].value.type != JSON_DECIMAL){
+        res->integrityErrorMsg = "The value is not a decimal";
+        return 2;
+    }
+    if(root_obj->listeOfPair[indexor].value.value.decimal != VERSION_CSHIELD){
+        res->integrityErrorMsg = "The vault version doesn't match the CShield version";
+        return 2;
+    }
+
+    res->fieldConcerned = "apps";
+    indexor = getIndexFromObjectWithKey(root_obj,"apps");
+    if(indexor == (size_t)-1){
+        res->integrityErrorMsg = "Key not found";
+        return 2;
+    }
+    if(root_obj->listeOfPair[indexor].value.type != JSON_OBJECT){
+        res->integrityErrorMsg = "The value is not an object";
+        return 2;
+    }
+
+    if(checkIntegrityApps(&root_obj->listeOfPair[indexor].value,res)){
+        return 2;
+    }
+
+    *res = (CShieldIntegrityRes){0};
+    return 0;
+}
+
+static int checkIntegrityApps(JsonValue* apps,CShieldIntegrityRes* res){
+    for(size_t i=0;i<apps->value.object->nbOfElement;i++){
+        if(apps->value.object->listeOfPair[i].value.type != JSON_OBJECT){
+            res->integrityErrorMsg = "The app is not an object";
+            res->appConcerned = apps->value.object->listeOfPair[i].key;
+            res->idConcerned = NULL;
+            res->fieldConcerned = NULL;
+            return 1;
+        }
+        if(checkIntegrityIDs(&apps->value.object->listeOfPair[i].value,res)){
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int checkIntegrityIDs(JsonValue* IDs,CShieldIntegrityRes* res){
+    for(size_t i=0;i<IDs->value.object->nbOfElement;i++){
+        if(IDs->value.object->listeOfPair[i].value.type != JSON_OBJECT){
+            res->integrityErrorMsg = "The ID is not an object";
+            res->appConcerned = getKey(*IDs);
+            res->idConcerned = IDs->value.object->listeOfPair[i].key;
+            res->fieldConcerned = NULL;
+            return 1;
+        }
+        if(checkIntegrityEntry(&IDs->value.object->listeOfPair[i].value,res)){
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// entry est forcément un objet : checkIntegrityIDs l'a déjà vérifié
+static int checkIntegrityEntry(JsonValue* entry,CShieldIntegrityRes* res){
+    res->idConcerned = getKey(*entry);
+    res->appConcerned = getKey(getParent(*entry));
+    res->fieldConcerned = NULL;
+    JsonObject* entry_obj = entry->value.object;
+    if(entry_obj->nbOfElement > 6){
+        // Une entry a plus de valeurs que prévu (s'il en manque, la suite dit laquelle)
+        res->integrityErrorMsg = "Too many values inside the entry";
+        return 1;
+    }
+
+    char* tabOfStr[] = {"password","note","created_at","updated_at"};
+    for(size_t i=0;i<4;i++){
+        res->fieldConcerned = tabOfStr[i];
+        size_t indexor = getIndexFromObjectWithKey(entry_obj,tabOfStr[i]);
+        if(indexor == (size_t)-1){
+            res->integrityErrorMsg = "Key not found";
+            return 1;
+        }
+        if(entry_obj->listeOfPair[indexor].value.type != JSON_STRING){
+            res->integrityErrorMsg = "The value is not a string";
+            return 1;
+        }
+    }
+
+    res->fieldConcerned = "tags";
+    size_t indexTags = getIndexFromObjectWithKey(entry_obj,"tags");
+    if(indexTags == (size_t)-1){
+        res->integrityErrorMsg = "Key not found";
+        return 1;
+    }
+    if(entry_obj->listeOfPair[indexTags].value.type != JSON_ARRAY){
+        res->integrityErrorMsg = "The value is not an array";
+        return 1;
+    }
+    if(checkIntegrityTags(entry_obj->listeOfPair[indexTags].value.value.array)){
+        res->integrityErrorMsg = "One of the tags is not a string";
+        return 1;
+    }
+
+    res->fieldConcerned = "password_history";
+    size_t indexPassword_history = getIndexFromObjectWithKey(entry_obj,"password_history");
+    if(indexPassword_history == (size_t)-1){
+        res->integrityErrorMsg = "Key not found";
+        return 1;
+    }
+    if(entry_obj->listeOfPair[indexPassword_history].value.type != JSON_ARRAY){
+        res->integrityErrorMsg = "The value is not an array";
+        return 1;
+    }
+    if(checkIntegrityPasswordHistory(entry_obj->listeOfPair[indexPassword_history].value.value.array)){
+        res->integrityErrorMsg = "One of the old passwords is invalid";
+        return 1;
+    }
+
+    return 0;
+}
+
+static int checkIntegrityTags(JsonArray* ary){
+    for(size_t i=0;i<ary->nbOfElement;i++){
+        if(ary->listeOfValue[i].type != JSON_STRING){
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int checkIntegrityPasswordHistory(JsonArray* ary){
+    for(size_t i=0;i<ary->nbOfElement;i++){
+        if(ary->listeOfValue[i].type != JSON_OBJECT){
+            return 1;
+        }
+        JsonObject* pair_obj = ary->listeOfValue[i].value.object;
+        if(pair_obj->nbOfElement != 2){
+            return 1;
+        }
+        char* tabOfStr[] = {"password","changed_at"};
+        for(size_t j=0;j<2;j++){
+            size_t indexor = getIndexFromObjectWithKey(pair_obj,tabOfStr[j]);
+            if(indexor == (size_t)-1){
+                return 1;
+            }
+            if(pair_obj->listeOfPair[indexor].value.type != JSON_STRING){
+                return 1;
+            }
+        }
+    }
+
     return 0;
 }

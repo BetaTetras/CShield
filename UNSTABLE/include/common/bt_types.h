@@ -60,4 +60,11 @@ typedef struct{
     char* updated;          // date de la dernière modification d'une entrée de l'app (NULL si l'app est vide)
 }CShieldAppInfo;
 
+typedef struct{
+    const char* integrityErrorMsg;
+    const char* appConcerned;
+    const char* idConcerned;
+    const char* fieldConcerned;
+}CShieldIntegrityRes;
+
 #endif

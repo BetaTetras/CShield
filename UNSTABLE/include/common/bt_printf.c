@@ -1833,6 +1833,8 @@ int bt_printHelpGeneral(){
     printf_RGB(96,165,250,"  %-15s","init");printf_RGB(148,163,184,"Create a vault");printf("\n");
     printf_RGB(96,165,250,"  %-15s","vaults");printf_RGB(148,163,184,"List the vaults");printf("\n");
     printf_RGB(96,165,250,"  %-15s","password");printf_RGB(148,163,184,"Change the master password of a vault");printf("\n");
+    printf_RGB(96,165,250,"  %-15s","decrypt");printf_RGB(148,163,184,"Write a vault in clear (json)");printf("\n");
+    printf_RGB(96,165,250,"  %-15s","encrypt");printf_RGB(148,163,184,"Create a vault from a json file");printf("\n");
     printf_RGB(148,163,184,"  Tools");printf("\n");
     printf_RGB(96,165,250,"  %-9s%-6s","generate","gen");printf_RGB(148,163,184,"Generate a password");printf("\n");
     printf_RGB(96,165,250,"  %-15s","--info / -i");printf_RGB(148,163,184,"Show the configuration");printf("\n");
@@ -1978,15 +1980,24 @@ int bt_printHelpVaults(){
     printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help · vaults");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
     printf_RGB(148,163,184,"  Commands");printf("\n");
-    printf_RGB(96,165,250,"  %-37s","cshield init <name>");printf_RGB(148,163,184,"Create a vault");printf("\n");
-    printf_RGB(96,165,250,"  %-37s","cshield vaults");printf_RGB(148,163,184,"List the vaults and their size");printf("\n");
-    printf_RGB(96,165,250,"  %-37s","cshield password [--vault <name>]");printf_RGB(148,163,184,"Change the master password");printf("\n");
+    printf_RGB(96,165,250,"  %-47s","cshield init <name>");printf_RGB(148,163,184,"Create a vault");printf("\n");
+    printf_RGB(96,165,250,"  %-47s","cshield vaults");printf_RGB(148,163,184,"List the vaults and their size");printf("\n");
+    printf_RGB(96,165,250,"  %-47s","cshield password [--vault <name>]");printf_RGB(148,163,184,"Change the master password");printf("\n");
+    printf_RGB(96,165,250,"  %-47s","cshield decrypt <name>");printf_RGB(148,163,184,"Write the vault in clear (<name>.json)");printf("\n");
+    printf_RGB(96,165,250,"  %-47s","cshield encrypt <file.json> <name> [-e] [-r]");printf_RGB(148,163,184,"Create a vault from a json file");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
     printf_RGB(148,163,184,"  Examples");printf("\n");
     printf_RGB(74,222,128,"  cshield init perso");printf("\n");
     printf_RGB(74,222,128,"  cshield password --vault perso");printf("\n");
+    printf_RGB(74,222,128,"  cshield decrypt perso");printf("\n");
+    printf_RGB(74,222,128,"  cshield encrypt vaults/perso.json perso2");printf("\n");
+    printf_RGB(74,222,128,"  cshield encrypt perso.json perso3 --erase");printf("\n");
+    printf_RGB(74,222,128,"  cshield encrypt perso.json perso -r -e");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
     print_INF("Name: not empty, not starting with '.', no / \\ : * ? \" < > |");
     print_WRN("Master password lost = vault lost, NO RECOVERY POSSIBLE");
+    print_WRN("decrypt writes the passwords in clear: delete the .json after use");
+    print_INF("encrypt --erase (-e) overwrites then deletes the json file once the vault is created");
+    print_INF("encrypt --replace (-r) overwrites an existing vault with the same name (after confirmation)");
     return 0;
 }

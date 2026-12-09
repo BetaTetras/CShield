@@ -68,7 +68,7 @@ int main(int argc, char *argv[]) {
              isOneOfThemEqual(argv[1],3,"--help","-h","-H") ||
              isOneOfThemEqual(argv[1],3,"--version","-v","-V")){
         m = inf;
-    }else if(isOneOfThemEqual(argv[1],3,"init","vaults","password")){
+    }else if(isOneOfThemEqual(argv[1],5,"init","vaults","password","decrypt","encrypt")){
         m = mng;
     }else{
         print_WRN("Unknown command '%s'",argv[1]);
@@ -93,7 +93,7 @@ int main(int argc, char *argv[]) {
                 }else if(m == gen){
                     bt_printHelpGen();
                 }else{
-                    bt_printHelpVaults();   // init, vaults, password
+                    bt_printHelpVaults();   // init, vaults, password, decrypt, encrypt
                 }
                 return 0;
             }
@@ -1732,8 +1732,423 @@ int main(int argc, char *argv[]) {
             free(vaultPWD);
             free(vaultPath);
             free(vaultName);
-        }else{
+        }else if(bt_strcmp(argv[1],"decrypt") == 0){
+            if(argc < 3 || argv[2][0] == '\0'){
+                print_WRN("Vault name missing");
+                return 1;
+            }
 
+            char* vaultName = NULL;
+            if(bt_strcpy(&vaultName,argv[2])){
+                LOG_ERROR("Error while copying a string (bt_strcpy)");
+                print_ERR(ERR_SYSTEM_MSG);
+                return 1;
+            }
+            state = vaultAreadyCreated(vaultName);
+            if(state == -1){
+                print_ERR(ERR_SYSTEM_MSG);
+                free(vaultName);
+                return 1;
+            }else if(state == 0){
+                print_WRN("Vault '%s' does not exist inside vault directory",vaultName);
+                free(vaultName);
+                return 1;
+            }
+
+            print_WRN("Do you really want to decrypt '%s' vault ?",vaultName);
+            printf("Accept ? : ");printf("[");char_RGB(0,255,0,'Y');printf("/");char_RGB(255,0,0,'n');printf("] : ");
+            state = getValidation();
+            if(state == 0){
+                print_INF("Action canceled");
+                free(vaultName);
+                return 1;
+            }else if(state == 2){
+                print_WRN("Not a valid response, action canceled (must answer 'Y' or 'N')");
+                free(vaultName);
+                return 1;
+            }
+
+            char* vaultPWD = NULL;
+            printf("Enter the password of the vault : ");
+            state = bt_fgetss(&vaultPWD);
+            if(state == 1){
+                print_ERR(ERR_SYSTEM_MSG);
+                free(vaultName);
+                return 1;
+            }else if(state != 0){
+                if(state == 3){
+                    print_INF("Action canceled");
+                }else{
+                    print_WRN("The entered password is empty");
+                }
+                free(vaultName);
+                return 1;
+            }
+
+            char* vaultPath = NULL;
+            if(getVaultPathFromName(&vaultPath,vaultName)){
+                print_ERR(ERR_SYSTEM_MSG);
+                free(vaultName);
+                nukeString(vaultPWD,bt_strlen(vaultPWD));
+                free(vaultPWD);
+                return 1;
+            }
+            char* pathJson = NULL;
+            if(getVaultPathFromName(&pathJson, vaultName)){
+                print_ERR(ERR_SYSTEM_MSG);
+                nukeString(vaultPWD,bt_strlen(vaultPWD));
+                free(vaultPWD);
+                free(vaultPath);
+                free(vaultName);
+                return 1;
+            }
+            pathJson[bt_strlen(pathJson) - 8] = '\0';              // retire ".cshield" (8 caractères)
+            bt_strcat(&pathJson, ".json");                         // .../vaults/privé.json
+            if(isFileOpenable(pathJson)){
+                print_ERR("'%s' already exist",pathJson);
+                nukeString(vaultPWD,bt_strlen(vaultPWD));
+                free(vaultPWD);
+                free(vaultPath);
+                free(vaultName);
+                free(pathJson);
+                return 1;
+            }
+
+            uint8_t* vault_Encrypted_b = NULL;
+            size_t vault_Encrypted_b_size = 0;
+
+            uint8_t* vault_Decrypted_b = NULL;
+            size_t vault_Decrypted_b_size = 0;
+
+            state = readVault(&vault_Encrypted_b,&vault_Encrypted_b_size,vaultPath);
+            if(state == 1){
+                print_ERR(ERR_SYSTEM_MSG);
+                uint8_tToZero(vault_Encrypted_b,vault_Encrypted_b_size);
+                free(vault_Encrypted_b);
+                uint8_tToZero(vault_Decrypted_b,vault_Decrypted_b_size);
+                free(vault_Decrypted_b);
+                nukeString(vaultPWD,bt_strlen(vaultPWD));
+                free(vaultPWD);
+                free(vaultPath);
+                free(vaultName);
+                free(pathJson);
+                return 1;
+            }else if(state == 2){
+                print_ERR("Vault size >= 64 MB");
+                uint8_tToZero(vault_Encrypted_b,vault_Encrypted_b_size);
+                free(vault_Encrypted_b);
+                uint8_tToZero(vault_Decrypted_b,vault_Decrypted_b_size);
+                free(vault_Decrypted_b);
+                nukeString(vaultPWD,bt_strlen(vaultPWD));
+                free(vaultPWD);
+                free(vaultPath);
+                free(vaultName);
+                free(pathJson);
+                return 1;
+            }
+
+            state = AES_GCM_Decrypt(&vault_Decrypted_b,&vault_Decrypted_b_size,vault_Encrypted_b,vault_Encrypted_b_size,vaultPWD);
+            if(AES_GCM_Decrypt_returnCodeHandler(state)){
+                if(state == AES_ERR_MDP){
+                    bt_logAction('@',vaultName,1);
+                }
+                uint8_tToZero(vault_Encrypted_b,vault_Encrypted_b_size);
+                free(vault_Encrypted_b);
+                uint8_tToZero(vault_Decrypted_b,vault_Decrypted_b_size);
+                free(vault_Decrypted_b);
+                nukeString(vaultPWD,bt_strlen(vaultPWD));
+                free(vaultPWD);
+                free(vaultPath);
+                free(vaultName);
+                free(pathJson);
+                return 1;
+            }
+
+            state = writeVault(vault_Decrypted_b,vault_Decrypted_b_size,pathJson);
+            if(state == 1){
+                print_ERR(ERR_SYSTEM_MSG);
+                uint8_tToZero(vault_Encrypted_b,vault_Encrypted_b_size);
+                free(vault_Encrypted_b);
+                uint8_tToZero(vault_Decrypted_b,vault_Decrypted_b_size);
+                free(vault_Decrypted_b);
+                nukeString(vaultPWD,bt_strlen(vaultPWD));
+                free(vaultPWD);
+                free(vaultPath);
+                free(vaultName);
+                free(pathJson);
+                return 1;
+            }
+
+            print_SUC("The vault '%s' has been successfully decrypted",vaultName);
+            uint8_tToZero(vault_Encrypted_b,vault_Encrypted_b_size);
+            free(vault_Encrypted_b);
+            uint8_tToZero(vault_Decrypted_b,vault_Decrypted_b_size);
+            free(vault_Decrypted_b);
+            nukeString(vaultPWD,bt_strlen(vaultPWD));
+            free(vaultPWD);
+            free(vaultPath);
+            free(vaultName);
+            free(pathJson);
+        }else if(bt_strcmp(argv[1],"encrypt") == 0){
+            // 1. Paramètres : cshield encrypt <file.json> <vault name> [--erase|-e] [--replace|-r]
+            if(argc < 4 || argc > 6 || argv[2][0] == '\0' || argv[3][0] == '\0'){
+                print_WRN("Wrong parameters, usage : cshield encrypt <file.json> <vault name> [--erase|-e] [--replace|-r]");
+                return 1;
+            }
+            int erase = 0;
+            int replace = 0;
+            for(int i=4;i<argc;i++){
+                if(isOneOfThemEqual(argv[i],2,"--erase","-e")){
+                    erase = 1;
+                }else if(isOneOfThemEqual(argv[i],2,"--replace","-r")){
+                    replace = 1;
+                }else{
+                    print_WRN("Unknown flag '%s', only '--erase' / '-e' and '--replace' / '-r' are known",argv[i]);
+                    return 1;
+                }
+            }
+
+            if(argv[3][0] == '.' || bt_strpbrk(argv[3],"/\\:*?\"<>|") != -1){
+                print_WRN("Invalid vault name '%s'",argv[3]);
+                return 1;
+            }
+
+            int alreadyExisting = vaultAreadyCreated(argv[3]);
+            if(alreadyExisting == -1){
+                print_ERR(ERR_SYSTEM_MSG);
+                return 1;
+            }else if(alreadyExisting == 1 && replace == 0){
+                print_WRN("A vault named '%s' already exists",argv[3]);
+                return 1;
+            }else if(alreadyExisting == 1 && replace == 1){
+                print_WRN("The vault '%s' will be overwritten, continue?",argv[3]);
+                printf("Accept ? : ");printf("[");char_RGB(0,255,0,'Y');printf("/");char_RGB(255,0,0,'n');printf("] : ");
+                state = getValidation();
+                if(state == 2){
+                    print_WRN("Not a valid response (must answer 'Y' or 'N'), action canceled");
+                    return 1;
+                }else if(state == 0){
+                    print_INF("Action canceled");
+                    return 1;
+                }
+            }else if(alreadyExisting == 0 && replace == 1){
+                print_INF("No vault named '%s', it will be created",argv[3]);
+            }
+
+            char* vaultName = NULL;
+            if(bt_strcpy(&vaultName,argv[3])){
+                LOG_ERROR("Error while copying a string (bt_strcpy)");
+                print_ERR(ERR_SYSTEM_MSG);
+                return 1;
+            }
+
+            // 2. Chemin du vault à créer (dans le dossier des vaults), avant le mdp pour s'arrêter tôt
+            char* vaultPath = NULL;
+            if(getVaultPathFromName(&vaultPath,vaultName)){
+                print_ERR(ERR_SYSTEM_MSG);
+                free(vaultName);
+                return 1;
+            }
+
+            // 3. Chemin du json : argv est en UTF-8, mais sous Windows fopen attend du Windows-1252
+            char* jsonPath = NULL;
+            #ifdef _WIN32
+                state = bt_utf8ToCp1252(&jsonPath,argv[2]);
+            #else
+                state = bt_strcpy(&jsonPath,argv[2]);
+            #endif
+            if(state == 1){
+                LOG_ERROR("Error while copying the json path");
+                print_ERR(ERR_SYSTEM_MSG);
+                free(vaultPath);
+                free(vaultName);
+                return 1;
+            }else if(state == 2){
+                print_WRN("The path '%s' contains unsupported characters",argv[2]);
+                free(vaultPath);
+                free(vaultName);
+                return 1;
+            }
+            if(!isFileOpenable(jsonPath)){
+                print_WRN("Cannot open '%s'",argv[2]);
+                free(jsonPath);
+                free(vaultPath);
+                free(vaultName);
+                return 1;
+            }
+
+            // 4. Le json doit avoir la structure d'un vault
+            JsonValue json = initCsonFromFile(jsonPath);
+            CShieldIntegrityRes res = {0};
+            state = checkIntegrity(&json,&res);
+            if(state == 1){
+                print_ERR(ERR_SYSTEM_MSG);
+            }else if(state == 2){
+                print_WRN("Invalid vault : %s",res.integrityErrorMsg);
+                if(res.appConcerned != NULL){
+                    print_INF("App : %s",res.appConcerned);
+                }
+                if(res.idConcerned != NULL){
+                    print_INF("ID : %s",res.idConcerned);
+                }
+                if(res.fieldConcerned != NULL){
+                    print_INF("Field : %s",res.fieldConcerned);
+                }
+            }
+            freeValue(json);        // après l'affichage : res pointe dans json
+            if(state){
+                free(jsonPath);
+                free(vaultPath);
+                free(vaultName);
+                return 1;
+            }
+
+            // 5. Mot de passe du nouveau vault (2 fois)
+            char* vaultPWD = NULL;
+            char* buffer = NULL;
+            print_INF("Remember or write down your master key, if you lose it, NO RECOVERY IS POSSIBLE");
+            printf("Enter the password of the vault : ");
+            state = bt_fgetss(&vaultPWD);
+            if(state == 1){
+                print_ERR(ERR_SYSTEM_MSG);
+                free(jsonPath);
+                free(vaultPath);
+                free(vaultName);
+                return 1;
+            }else if(state != 0){
+                if(state == 3){
+                    print_INF("Action canceled");
+                }else{
+                    print_WRN("The entered password is empty");
+                }
+                free(jsonPath);
+                free(vaultPath);
+                free(vaultName);
+                return 1;
+            }
+            printf("Enter the password of the vault again : ");
+            state = bt_fgetss(&buffer);
+            if(state == 1){
+                print_ERR(ERR_SYSTEM_MSG);
+                nukeString(vaultPWD,bt_strlen(vaultPWD));
+                free(vaultPWD);
+                free(jsonPath);
+                free(vaultPath);
+                free(vaultName);
+                return 1;
+            }else if(state != 0){
+                if(state == 3){
+                    print_INF("Action canceled");
+                }else{
+                    print_WRN("The entered password is empty");
+                }
+                nukeString(vaultPWD,bt_strlen(vaultPWD));
+                free(vaultPWD);
+                free(jsonPath);
+                free(vaultPath);
+                free(vaultName);
+                return 1;
+            }
+
+            if(bt_strcmp(vaultPWD,buffer) != 0){
+                print_WRN("The two passwords are not the same");
+                nukeString(vaultPWD,bt_strlen(vaultPWD));
+                nukeString(buffer,bt_strlen(buffer));
+                free(vaultPWD);
+                free(buffer);
+                free(jsonPath);
+                free(vaultPath);
+                free(vaultName);
+                return 1;
+            }
+            nukeString(buffer,bt_strlen(buffer));
+            free(buffer);
+
+            // 6. Lecture du json, chiffrement, écriture du vault
+            uint8_t* vault_Encrypted_b = NULL;
+            size_t vault_Encrypted_b_size = 0;
+
+            uint8_t* vault_Decrypted_b = NULL;
+            size_t vault_Decrypted_b_size = 0;
+
+            state = readVault(&vault_Decrypted_b,&vault_Decrypted_b_size,jsonPath);
+            if(state == 1){
+                print_ERR(ERR_SYSTEM_MSG);
+                nukeString(vaultPWD,bt_strlen(vaultPWD));
+                free(vaultPWD);
+                free(jsonPath);
+                free(vaultPath);
+                free(vaultName);
+                return 1;
+            }else if(state == 2){
+                print_ERR("Vault size >= 64 MB");
+                nukeString(vaultPWD,bt_strlen(vaultPWD));
+                free(vaultPWD);
+                free(jsonPath);
+                free(vaultPath);
+                free(vaultName);
+                return 1;
+            }
+
+            state = AES_GCM_Encrypt(&vault_Encrypted_b,&vault_Encrypted_b_size,vault_Decrypted_b,vault_Decrypted_b_size,vaultPWD);
+            nukeString(vaultPWD,bt_strlen(vaultPWD));
+            free(vaultPWD);
+            uint8_tToZero(vault_Decrypted_b,vault_Decrypted_b_size);
+            free(vault_Decrypted_b);
+            if(AES_GCM_Encrypt_returnCodeHandler(state)){
+                uint8_tToZero(vault_Encrypted_b,vault_Encrypted_b_size);
+                free(vault_Encrypted_b);
+                free(jsonPath);
+                free(vaultPath);
+                free(vaultName);
+                return 1;
+            }
+
+            state = writeVault(vault_Encrypted_b,vault_Encrypted_b_size,vaultPath);
+            uint8_tToZero(vault_Encrypted_b,vault_Encrypted_b_size);
+            free(vault_Encrypted_b);
+            if(state == 1){
+                print_ERR(ERR_SYSTEM_MSG);
+                free(jsonPath);
+                free(vaultPath);
+                free(vaultName);
+                return 1;
+            }
+
+
+            if(erase == 0){
+                print_WRN("Do you want to safe-erase the unencrypted JSON file?");
+                printf("Accept ? : ");printf("[");char_RGB(0,255,0,'Y');printf("/");char_RGB(255,0,0,'n');printf("] : ");
+                state = getValidation();
+                if(state == 1){
+                    erase = 1;
+                }else if(state == 2){
+                    // Le vault est déjà créé : on ne fait que garder le json
+                    print_WRN("Not a valid response (must answer 'Y' or 'N'), the JSON file is kept");
+                }
+            }
+
+            if(erase == 1){
+                state = eraseVault(jsonPath);
+                if(state == 2){
+                    print_WRN("The unencrypted JSON file was deleted but could not be overwritten first (%s)\n",argv[2]);
+                }else if(state){
+                    print_WRN("The unencrypted JSON file could not be erased, delete '%s' manually\n",argv[2]);
+                }else{
+                    print_INF("Unencrypted JSON file safe-erased (%s)\n",argv[2]);
+                }
+            }
+
+            if(alreadyExisting == 1){
+                print_SUC("The vault '%s' has been successfully replaced from '%s'",vaultName,argv[2]);
+            }else{
+                print_SUC("The vault '%s' has been successfully created from '%s'",vaultName,argv[2]);
+            }
+
+
+            free(jsonPath);
+            free(vaultPath);
+            free(vaultName);
         }
         break;
     }
