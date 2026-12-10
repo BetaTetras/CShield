@@ -5,6 +5,8 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <errno.h>
 
 #ifdef _WIN32
     #include <windows.h>
@@ -221,6 +223,122 @@ int getConf(JsonValue* destConf){
     }
 
     return 0;
+}
+
+int setDefaultVault(char* newDefaultVault){
+    JsonValue conf;
+    if(getConf(&conf)){
+        return 1;
+    }
+
+    size_t indexDefaultVault = getIndexFromObjectWithKey(conf.value.object,"default_vault");
+    if(indexDefaultVault == (size_t)-1){
+        LOG_ERROR("conf.json altered (no 'default_vault' key)");
+        freeValue(conf);
+        return 1;
+    }
+
+    if(conf.value.object->listeOfPair[indexDefaultVault].value.type != JSON_STRING){
+        LOG_ERROR("conf.json altered ('default_vault' is not a string)");
+        freeValue(conf);
+        return 1;
+    }
+
+    JsonPair newDefaultVault_pair;
+    JsonValue newDefaultVault_v;
+    if(newJsonString(&newDefaultVault_v,newDefaultVault)){
+        LOG_ERROR("Something when wrong while initializing a new JsonString (newJsonString)");
+        freeValue(conf);
+        return 1;
+    }
+    newDefaultVault_pair.key = "default_vault";
+    newDefaultVault_pair.value = newDefaultVault_v;
+
+    if(modifyObject(conf.value.object,newDefaultVault_pair,indexDefaultVault)){
+        LOG_ERROR("Something when wrong while modifing an Json object (modifyObject)");
+        freeValue(conf);
+        freeValue(newDefaultVault_v);
+        return 1;
+    }
+    freeValue(newDefaultVault_v);   // modifyObject en a fait une copie
+
+    if(writeConf(&conf)){
+        freeValue(conf);
+        return 1;
+    }
+
+    freeValue(conf);
+    return 0;
+}
+
+int writeConf(const JsonValue* newConf){
+    if(newConf == NULL){
+        LOG_ERROR("One of the pointers was null or size was zero (newConf == NULL)");
+        return 1;
+    }
+
+    char* confPath = NULL;
+    if(getConfPath(&confPath)){
+        LOG_ERROR("Something when wrong while fetching the path of the conf (getConfPath)");
+        return 1;
+    }
+    char* confPathTmp = NULL;
+    if(bt_strcpy(&confPathTmp,confPath) || bt_strcat(&confPathTmp,".tmp")){
+        LOG_ERROR("Something when wrong while copying a string (bt_strcat(&pathTmp,'.tmp'))");
+        free(confPathTmp);
+        free(confPath);
+        return 1;
+    }
+
+    FILE* f = fopen(confPathTmp,"wb");
+    if(f == NULL){
+        LOG_ERROR(strerror(errno));
+        free(confPathTmp);
+        free(confPath);
+        return 1;
+    }
+
+    if(fprintfValue(f,*newConf)){
+        LOG_ERROR("Something when wrong while writing inside the temporary conf file (fprintfValue(f,*newConf))");
+        fclose(f);
+        remove(confPathTmp);
+        free(confPathTmp);
+        free(confPath);
+        return 1;
+    }
+
+    if(fclose(f) != 0){
+        LOG_ERROR("Something when wrong while closing the file (fclose(f))");
+        remove(confPathTmp);
+        free(confPathTmp);
+        free(confPath);
+        return 1;
+    }
+
+    #ifdef _WIN32
+        if(!MoveFileExA(confPathTmp, confPath, MOVEFILE_REPLACE_EXISTING)){
+            char error[64];
+            sprintf(error,"MoveFileExA failed (code = %lu)",(long unsigned)GetLastError());
+            LOG_ERROR(error);
+            remove(confPathTmp);
+            free(confPathTmp);
+            free(confPath);
+            return 1;
+        }
+    #else
+        if(rename(confPathTmp,confPath)){
+            LOG_ERROR(strerror(errno));
+            remove(confPathTmp);
+            free(confPathTmp);
+            free(confPath);
+            return 1;
+        }
+    #endif
+
+    free(confPathTmp);
+    free(confPath);
+    return 0;
+
 }
 
 int getDefaultVault(char** dest){

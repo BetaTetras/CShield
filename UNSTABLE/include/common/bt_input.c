@@ -30,6 +30,25 @@ int getValidation(void){
     return 2;
 }
 
+int fgets_safe(char* str){
+    if(str == NULL){
+        LOG_ERROR("Invalid parameter (str NULL or bad size)");
+        return 1;
+    }
+    fflush(stdout);
+    if(fgets(str,256,stdin) == NULL){
+        LOG_ERROR("Something went wrong during listening to input (stdin)");
+        return 1;
+    }
+    size_t len = bt_strlen(str);
+
+    if(len > 0 && str[len-1] == '\n'){
+        str[len-1] = '\0';
+    }
+
+    return 0;
+}
+
 #ifdef _WIN32
     int bt_fgetss(char** dest){
         fflush(stdout);

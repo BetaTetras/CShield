@@ -15,4 +15,7 @@ int getActionLoggerPath(char** dest);
 int isActionLoggerActivated(void);
 int getGenParam(GenParameter* p);                                     // remplit p depuis "generator" de conf.json : 0 si OK, 1 sinon
 
+int writeConf(const JsonValue* newConf);                              // réécrit conf.json via un .tmp puis un rename : 0 si OK, 1 sinon (ancien fichier intact)
+int setDefaultVault(char* newDefaultVault);                           // change "default_vault" dans conf.json ("" = aucun) : 0 si OK, 1 sinon
+
 #endif

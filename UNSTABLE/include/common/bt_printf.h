@@ -28,9 +28,19 @@ void char_RGB(int r, int g, int b, char c);
 // Les messages sont des formats printf : print_ERR("Entrée %s/%s existe déjà", app, id).
 // Une donnée de l'utilisateur va TOUJOURS dans un argument (%s), jamais comme format : print_ERR(texte) est une faille.
 void print_ERR(const char* format, ...) BT_PRINTF_CHECK(1,2);   // ✗  ERROR    en rouge
-void print_INF(const char* format, ...) BT_PRINTF_CHECK(1,2);   // ⓘ  INFO     en violet
+void print_INF(const char* format, ...) BT_PRINTF_CHECK(1,2);   // ⓘ  INFO     en lavande
 void print_WRN(const char* format, ...) BT_PRINTF_CHECK(1,2);   // ⚑  WARNING  en orange
 void print_SUC(const char* format, ...) BT_PRINTF_CHECK(1,2);   // ✓  SUCCESS  en vert
+
+// Invites de saisie, sans retour à la ligne (la saisie suit sur la même ligne) :
+//   bt_printPromptVault("perso","Master password")            ›  VLT  perso · Master password :           (bleu)
+//   bt_printPromptVault(NULL,"New default vault")             ›  VLT  · New default vault :               (bleu, sans nom)
+//   bt_printPromptEntry("github","bob","New password")        ›  ENT  github / bob · New password :       (vert)
+//   bt_printPromptConfirm("Accept")                           ›  ASK  · Accept ? [Y/n] :                  (ambre, avant getValidation)
+// vaultName NULL : pas de nom affiché. app ou id NULL : « ? ». label NULL : texte par défaut.
+void bt_printPromptVault(const char* vaultName,const char* label);
+void bt_printPromptEntry(const char* app,const char* id,const char* label);
+void bt_printPromptConfirm(const char* label);
 
 // Boîtes d'affichage de shw : cadre gris clair, couleurs ANSI 24 bits, tout en UTF-8.
 // Les quatre fonctions renvoient 0 si tout va bien, 1 si un paramètre est invalide (écrit dans error.log).
@@ -103,6 +113,6 @@ int bt_printHelpMdf();
 int bt_printHelpDlt();
 int bt_printHelpShw();
 int bt_printHelpGen();
-int bt_printHelpVaults();      // init, vaults et password
+int bt_printHelpVaults();      // init, vaults, password, decrypt, encrypt et rm
 
 #endif

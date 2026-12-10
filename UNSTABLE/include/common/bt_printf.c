@@ -106,7 +106,7 @@ void print_ERR(const char* format, ...){
 void print_INF(const char* format, ...){
     va_list args;
     va_start(args,format);
-    printLevel(127,0,255,"ℹ","INF",format,args);
+    printLevel(167,139,250,"ℹ","INF",format,args);  // lavande
     va_end(args);
 }
 
@@ -122,6 +122,54 @@ void print_SUC(const char* format, ...){
     va_start(args,format);
     printLevel(0,255,0,"✓","SUC",format,args);
     va_end(args);
+}
+
+///////////////////////////// Invites de saisie : étiquette VLT (bleu), ENT (vert) ou ASK (ambre) pour savoir ce qui est demandé
+
+void bt_printPromptVault(const char* vaultName,const char* label){
+    if(label == NULL){
+        label = "Password";
+    }
+    printf_RGB(96,165,250," ›  ");
+    printf_RGB_BG(0,0,0,96,165,250," VLT ");
+    if(vaultName != NULL){
+        printf_RGB(96,165,250," %s ",vaultName);
+    }else{
+        printf(" ");
+    }
+    printf_RGB(148,163,184,"· %s : ",label);
+    fflush(stdout);
+}
+
+void bt_printPromptEntry(const char* app,const char* id,const char* label){
+    if(app == NULL){
+        app = "?";
+    }
+    if(id == NULL){
+        id = "?";
+    }
+    if(label == NULL){
+        label = "Password";
+    }
+    printf_RGB(74,222,128," ›  ");
+    printf_RGB_BG(0,0,0,74,222,128," ENT ");
+    printf_RGB(74,222,128," %s / %s ",app,id);
+    printf_RGB(148,163,184,"· %s : ",label);
+    fflush(stdout);
+}
+
+void bt_printPromptConfirm(const char* label){
+    if(label == NULL){
+        label = "Accept";
+    }
+    printf_RGB(251,191,36," ›  ");
+    printf_RGB_BG(0,0,0,251,191,36," ASK ");
+    printf_RGB(148,163,184," · %s ? [",label);
+    char_RGB(0,255,0,'Y');
+    printf_RGB(148,163,184,"/");
+    char_RGB(255,0,0,'n');
+    printf_RGB(148,163,184,"] : ");
+    fflush(stdout);
 }
 
 ///////////////////////////// Boîtes d'affichage de shw (bt_boxSingleEntry, bt_boxMultiEntry, bt_boxTagsMatching, bt_boxWordMatching)
@@ -1835,6 +1883,7 @@ int bt_printHelpGeneral(){
     printf_RGB(96,165,250,"  %-15s","password");printf_RGB(148,163,184,"Change the master password of a vault");printf("\n");
     printf_RGB(96,165,250,"  %-15s","decrypt");printf_RGB(148,163,184,"Write a vault in clear (json)");printf("\n");
     printf_RGB(96,165,250,"  %-15s","encrypt");printf_RGB(148,163,184,"Create a vault from a json file");printf("\n");
+    printf_RGB(96,165,250,"  %-15s","rm");printf_RGB(148,163,184,"Safe-erase a vault");printf("\n");
     printf_RGB(148,163,184,"  Tools");printf("\n");
     printf_RGB(96,165,250,"  %-9s%-6s","generate","gen");printf_RGB(148,163,184,"Generate a password");printf("\n");
     printf_RGB(96,165,250,"  %-15s","--info / -i");printf_RGB(148,163,184,"Show the configuration");printf("\n");
@@ -1985,6 +2034,7 @@ int bt_printHelpVaults(){
     printf_RGB(96,165,250,"  %-47s","cshield password [--vault <name>]");printf_RGB(148,163,184,"Change the master password");printf("\n");
     printf_RGB(96,165,250,"  %-47s","cshield decrypt <name>");printf_RGB(148,163,184,"Write the vault in clear (<name>.json)");printf("\n");
     printf_RGB(96,165,250,"  %-47s","cshield encrypt <file.json> <name> [-e] [-r]");printf_RGB(148,163,184,"Create a vault from a json file");printf("\n");
+    printf_RGB(96,165,250,"  %-47s","cshield rm <name>");printf_RGB(148,163,184,"Safe-erase a vault (asks the password)");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
     printf_RGB(148,163,184,"  Examples");printf("\n");
     printf_RGB(74,222,128,"  cshield init perso");printf("\n");
@@ -1993,11 +2043,13 @@ int bt_printHelpVaults(){
     printf_RGB(74,222,128,"  cshield encrypt vaults/perso.json perso2");printf("\n");
     printf_RGB(74,222,128,"  cshield encrypt perso.json perso3 --erase");printf("\n");
     printf_RGB(74,222,128,"  cshield encrypt perso.json perso -r -e");printf("\n");
+    printf_RGB(74,222,128,"  cshield rm perso2");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
     print_INF("Name: not empty, not starting with '.', no / \\ : * ? \" < > |");
     print_WRN("Master password lost = vault lost, NO RECOVERY POSSIBLE");
     print_WRN("decrypt writes the passwords in clear: delete the .json after use");
     print_INF("encrypt --erase (-e) overwrites then deletes the json file once the vault is created");
     print_INF("encrypt --replace (-r) overwrites an existing vault with the same name (after confirmation)");
+    print_WRN("rm asks the master password, then overwrites and deletes the vault: NO RECOVERY POSSIBLE");
     return 0;
 }
