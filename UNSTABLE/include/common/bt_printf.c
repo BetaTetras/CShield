@@ -124,37 +124,30 @@ void print_SUC(const char* format, ...){
     va_end(args);
 }
 
-///////////////////////////// Invites de saisie : étiquette VLT (bleu), ENT (vert) ou ASK (ambre) pour savoir ce qui est demandé
+///////////////////////////// Invites de saisie : PWD (mot de passe), ASK (validation Y/n), ENT (texte)
 
-void bt_printPromptVault(const char* vaultName,const char* label){
+// Couleurs des invites (r,g,b) : à changer ici seulement
+#define PROMPT_PWD_COLOR    96,165,250      // bleu       : tout ce qui touche à un mot de passe
+#define PROMPT_ASK_COLOR    251,191,36      // ambre      : validations, suit le WRN qui pose la question
+#define PROMPT_ENT_COLOR    74,222,128      // vert       : saisie de texte
+#define PROMPT_LABEL_COLOR  148,163,184     // gris       : libellé (« - Master password : »)
+#define PROMPT_YES_COLOR    74,222,128      // vert doux  : Y
+#define PROMPT_NO_COLOR     248,113,113     // rouge doux : n
+
+void bt_printPromptPassword(const char* context,const char* subContext,const char* label){
     if(label == NULL){
         label = "Password";
     }
-    printf_RGB(96,165,250," ›  ");
-    printf_RGB_BG(0,0,0,96,165,250," VLT ");
-    if(vaultName != NULL){
-        printf_RGB(96,165,250," %s ",vaultName);
+    printf_RGB(PROMPT_PWD_COLOR," ›  ");
+    printf_RGB_BG(0,0,0,PROMPT_PWD_COLOR," PWD ");
+    if(context != NULL && subContext != NULL){
+        printf_RGB(PROMPT_PWD_COLOR," %s / %s ",context,subContext);
+    }else if(context != NULL){
+        printf_RGB(PROMPT_PWD_COLOR," %s ",context);
     }else{
         printf(" ");
     }
-    printf_RGB(148,163,184,"· %s : ",label);
-    fflush(stdout);
-}
-
-void bt_printPromptEntry(const char* app,const char* id,const char* label){
-    if(app == NULL){
-        app = "?";
-    }
-    if(id == NULL){
-        id = "?";
-    }
-    if(label == NULL){
-        label = "Password";
-    }
-    printf_RGB(74,222,128," ›  ");
-    printf_RGB_BG(0,0,0,74,222,128," ENT ");
-    printf_RGB(74,222,128," %s / %s ",app,id);
-    printf_RGB(148,163,184,"· %s : ",label);
+    printf_RGB(PROMPT_LABEL_COLOR,"- %s : ",label);
     fflush(stdout);
 }
 
@@ -162,13 +155,28 @@ void bt_printPromptConfirm(const char* label){
     if(label == NULL){
         label = "Accept";
     }
-    printf_RGB(251,191,36," ›  ");
-    printf_RGB_BG(0,0,0,251,191,36," ASK ");
-    printf_RGB(148,163,184," · %s ? [",label);
-    char_RGB(0,255,0,'Y');
-    printf_RGB(148,163,184,"/");
-    char_RGB(255,0,0,'n');
-    printf_RGB(148,163,184,"] : ");
+    printf_RGB(PROMPT_ASK_COLOR," ›  ");
+    printf_RGB_BG(0,0,0,PROMPT_ASK_COLOR," ASK ");
+    printf_RGB(PROMPT_LABEL_COLOR," - %s ? [",label);
+    printf_RGB(PROMPT_YES_COLOR,"Y");
+    printf_RGB(PROMPT_LABEL_COLOR,"/");
+    printf_RGB(PROMPT_NO_COLOR,"n");
+    printf_RGB(PROMPT_LABEL_COLOR,"] : ");
+    fflush(stdout);
+}
+
+void bt_printPromptText(const char* context,const char* label){
+    if(label == NULL){
+        label = "Text";
+    }
+    printf_RGB(PROMPT_ENT_COLOR," ›  ");
+    printf_RGB_BG(0,0,0,PROMPT_ENT_COLOR," ENT ");
+    if(context != NULL){
+        printf_RGB(PROMPT_ENT_COLOR," %s ",context);
+    }else{
+        printf(" ");
+    }
+    printf_RGB(PROMPT_LABEL_COLOR,"- %s : ",label);
     fflush(stdout);
 }
 
@@ -227,7 +235,7 @@ typedef struct {
     size_t nbOfEntries;
     int show;
     char head[512];          // début du titre (gras)
-    char tail[64];           // fin du titre : " · 3 entries"
+    char tail[64];           // fin du titre : " - 3 entries"
     BoxColumn cols[BOX_MAX_COLS];
     size_t nbOfCols;
     BoxRgb gradStart;        // teinte de la première colonne
@@ -954,9 +962,9 @@ static void boxPrintTable(BoxTable* t){
     boxTableRule(t,"└","┴","┘");
 }
 
-// " · 3 entries" / " · 1 entry"
+// " - 3 entries" / " - 1 entry"
 static void boxSetCount(BoxTable* t){
-    snprintf(t->tail,sizeof(t->tail)," · %llu %s",(unsigned long long)t->nbOfEntries,(t->nbOfEntries == 1) ? "entry" : "entries");
+    snprintf(t->tail,sizeof(t->tail)," - %llu %s",(unsigned long long)t->nbOfEntries,(t->nbOfEntries == 1) ? "entry" : "entries");
 }
 
 // prefix + termes séparés par " AND " ou " OR " ("Tags: gaming AND perso")
@@ -1178,7 +1186,7 @@ int bt_boxVaults(char** names,const size_t* sizes,size_t nbOfVaults){
     char head[] = "Vaults";
     char tail[96];
     boxFormatSize(total,text,sizeof(text));
-    snprintf(tail,sizeof(tail)," · %llu %s · %s",(unsigned long long)nbOfVaults,(nbOfVaults == 1) ? "vault" : "vaults",text);
+    snprintf(tail,sizeof(tail)," - %llu %s - %s",(unsigned long long)nbOfVaults,(nbOfVaults == 1) ? "vault" : "vaults",text);
     size_t titleCols = boxCols(head) + boxCols(tail);
     size_t avail = boxTableWidth(&t) - 4;
     if(titleCols > avail && boxTableWidth(&t) + (titleCols - avail) <= maxW){
@@ -1398,7 +1406,7 @@ int bt_boxApps(const CShieldAppInfo* apps,size_t nbOfApps){
 
     // Titre plus large que le tableau : on élargit la dernière colonne s'il reste de la place
     char tail[96];
-    snprintf(tail,sizeof(tail)," · %llu %s · %llu %s",(unsigned long long)nbOfApps,(nbOfApps == 1) ? "app" : "apps",
+    snprintf(tail,sizeof(tail)," - %llu %s - %llu %s",(unsigned long long)nbOfApps,(nbOfApps == 1) ? "app" : "apps",
              (unsigned long long)totalEntries,(totalEntries == 1) ? "entry" : "entries");
     size_t titleCols = boxCols("Apps") + boxCols(tail);
     size_t avail = boxTableWidth(&t) - 4;
@@ -1570,7 +1578,7 @@ int bt_boxPwdHistory(const CShieldEntry* entry,int show){
     char head[512];
     snprintf(head,sizeof(head),"%s › %s",(entry->app != NULL) ? entry->app : "",(entry->id != NULL) ? entry->id : "");
     char tail[64];
-    snprintf(tail,sizeof(tail)," · history · %llu %s",(unsigned long long)nbOfPasswords,(nbOfPasswords == 1) ? "password" : "passwords");
+    snprintf(tail,sizeof(tail)," - history - %llu %s",(unsigned long long)nbOfPasswords,(nbOfPasswords == 1) ? "password" : "passwords");
     size_t titleCols = boxCols(head) + boxCols(tail);
     size_t avail = boxTableWidth(&t) - 4;
     if(titleCols > avail && boxTableWidth(&t) + (titleCols - avail) <= maxW){
@@ -1883,7 +1891,8 @@ int bt_printHelpGeneral(){
     printf_RGB(96,165,250,"  %-15s","password");printf_RGB(148,163,184,"Change the master password of a vault");printf("\n");
     printf_RGB(96,165,250,"  %-15s","decrypt");printf_RGB(148,163,184,"Write a vault in clear (json)");printf("\n");
     printf_RGB(96,165,250,"  %-15s","encrypt");printf_RGB(148,163,184,"Create a vault from a json file");printf("\n");
-    printf_RGB(96,165,250,"  %-15s","rm");printf_RGB(148,163,184,"Safe-erase a vault");printf("\n");
+    printf_RGB(96,165,250,"  %-15s","remove");printf_RGB(148,163,184,"Safe-erase a vault");printf("\n");
+    printf_RGB(96,165,250,"  %-15s","rename");printf_RGB(148,163,184,"Rename a vault");printf("\n");
     printf_RGB(148,163,184,"  Tools");printf("\n");
     printf_RGB(96,165,250,"  %-9s%-6s","generate","gen");printf_RGB(148,163,184,"Generate a password");printf("\n");
     printf_RGB(96,165,250,"  %-15s","--info / -i");printf_RGB(148,163,184,"Show the configuration");printf("\n");
@@ -1896,7 +1905,7 @@ int bt_printHelpGeneral(){
 
 int bt_printHelpCrt(){
     printf("\n");
-    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help · create (crt)");printf("\n");
+    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help - create (crt)");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
     printf_RGB(148,163,184,"  Usage       ");printf("cshield crt --app <app> --id <id> [options]\n");
     printf_RGB(148,163,184,"              Add a new entry to a vault\n");
@@ -1921,7 +1930,7 @@ int bt_printHelpCrt(){
 
 int bt_printHelpMdf(){
     printf("\n");
-    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help · modify (mdf)");printf("\n");
+    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help - modify (mdf)");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
     printf_RGB(148,163,184,"  Usage       ");printf("cshield mdf --app <app> --id <id> <changes>\n");
     printf("              cshield mdf --app <app> --new-app <name>\n");
@@ -1949,7 +1958,7 @@ int bt_printHelpMdf(){
 
 int bt_printHelpDlt(){
     printf("\n");
-    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help · delete (dlt)");printf("\n");
+    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help - delete (dlt)");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
     printf_RGB(148,163,184,"  Usage       ");printf("cshield dlt --app <app> [--id <id>]\n");
     printf_RGB(148,163,184,"              Remove an entry, or every entry of an application\n");
@@ -1971,7 +1980,7 @@ int bt_printHelpDlt(){
 
 int bt_printHelpShw(){
     printf("\n");
-    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help · show (shw)");printf("\n");
+    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help - show (shw)");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
     printf_RGB(148,163,184,"  Usage       ");printf("cshield shw                         ");printf_RGB(148,163,184,"list the applications\n");
     printf("              cshield shw --app <app>             ");printf_RGB(148,163,184,"entries of an app\n");
@@ -2003,7 +2012,7 @@ int bt_printHelpShw(){
 
 int bt_printHelpGen(){
     printf("\n");
-    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help · generate (gen)");printf("\n");
+    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help - generate (gen)");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
     printf_RGB(148,163,184,"  Usage       ");printf("cshield gen [options]\n");
     printf_RGB(148,163,184,"              Generate a password, no vault needed\n");
@@ -2026,7 +2035,7 @@ int bt_printHelpGen(){
 
 int bt_printHelpVaults(){
     printf("\n");
-    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help · vaults");printf("\n");
+    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help - vaults");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
     printf_RGB(148,163,184,"  Commands");printf("\n");
     printf_RGB(96,165,250,"  %-47s","cshield init <name>");printf_RGB(148,163,184,"Create a vault");printf("\n");
@@ -2034,7 +2043,8 @@ int bt_printHelpVaults(){
     printf_RGB(96,165,250,"  %-47s","cshield password [--vault <name>]");printf_RGB(148,163,184,"Change the master password");printf("\n");
     printf_RGB(96,165,250,"  %-47s","cshield decrypt <name>");printf_RGB(148,163,184,"Write the vault in clear (<name>.json)");printf("\n");
     printf_RGB(96,165,250,"  %-47s","cshield encrypt <file.json> <name> [-e] [-r]");printf_RGB(148,163,184,"Create a vault from a json file");printf("\n");
-    printf_RGB(96,165,250,"  %-47s","cshield rm <name>");printf_RGB(148,163,184,"Safe-erase a vault (asks the password)");printf("\n");
+    printf_RGB(96,165,250,"  %-47s","cshield remove <name>");printf_RGB(148,163,184,"Safe-erase a vault (asks the password)");printf("\n");
+    printf_RGB(96,165,250,"  %-47s","cshield rename <old name> <new name>");printf_RGB(148,163,184,"Rename a vault");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
     printf_RGB(148,163,184,"  Examples");printf("\n");
     printf_RGB(74,222,128,"  cshield init perso");printf("\n");
@@ -2043,13 +2053,15 @@ int bt_printHelpVaults(){
     printf_RGB(74,222,128,"  cshield encrypt vaults/perso.json perso2");printf("\n");
     printf_RGB(74,222,128,"  cshield encrypt perso.json perso3 --erase");printf("\n");
     printf_RGB(74,222,128,"  cshield encrypt perso.json perso -r -e");printf("\n");
-    printf_RGB(74,222,128,"  cshield rm perso2");printf("\n");
+    printf_RGB(74,222,128,"  cshield remove perso2");printf("\n");
+    printf_RGB(74,222,128,"  cshield rename perso work");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
     print_INF("Name: not empty, not starting with '.', no / \\ : * ? \" < > |");
     print_WRN("Master password lost = vault lost, NO RECOVERY POSSIBLE");
     print_WRN("decrypt writes the passwords in clear: delete the .json after use");
     print_INF("encrypt --erase (-e) overwrites then deletes the json file once the vault is created");
     print_INF("encrypt --replace (-r) overwrites an existing vault with the same name (after confirmation)");
-    print_WRN("rm asks the master password, then overwrites and deletes the vault: NO RECOVERY POSSIBLE");
+    print_WRN("remove asks the master password, then overwrites and deletes the vault: NO RECOVERY POSSIBLE");
+    print_INF("rename also updates default_vault if you rename your default vault");
     return 0;
 }

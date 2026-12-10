@@ -319,6 +319,40 @@ int eraseVault(const char* path){
     return overwriteOK ? 0 : 2;
 }
 
+int renameVault(const char* oldName,const char* newName){
+    char* oldPath = NULL;
+    char* newPath = NULL;
+    if(getVaultPathFromName(&oldPath,oldName)){
+        return 1;
+    }
+    if(getVaultPathFromName(&newPath,newName)){
+        free(oldPath);
+        return 1;
+    }
+
+    #ifdef _WIN32
+        if(!MoveFileExA(oldPath,newPath,0)){ 
+            char error[64];
+            sprintf(error,"MoveFileExA failed (code = %lu)",(long unsigned)GetLastError());
+            LOG_ERROR(error);
+            free(oldPath);
+            free(newPath);
+            return 1;
+        }
+    #else
+        if(rename(oldPath,newPath) != 0){
+            LOG_ERROR(strerror(errno));
+            free(oldPath);
+            free(newPath);
+            return 1;
+        }
+    #endif
+
+    free(oldPath);
+    free(newPath);
+    return 0;
+}
+
 int getAllVaultNameAndSize(char*** dest,size_t** sizes,size_t* numberOfSize){
     if(dest == NULL || sizes == NULL || numberOfSize == NULL){
         LOG_ERROR("Destination null (dest == NULL)");

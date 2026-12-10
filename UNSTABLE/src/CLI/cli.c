@@ -68,7 +68,7 @@ int main(int argc, char *argv[]) {
              isOneOfThemEqual(argv[1],3,"--help","-h","-H") ||
              isOneOfThemEqual(argv[1],3,"--version","-v","-V")){
         m = inf;
-    }else if(isOneOfThemEqual(argv[1],6,"init","vaults","password","decrypt","encrypt","rm")){
+    }else if(isOneOfThemEqual(argv[1],7,"init","vaults","password","decrypt","encrypt","remove","rename")){
         m = mng;
     }else{
         print_WRN("Unknown command '%s'",argv[1]);
@@ -93,7 +93,7 @@ int main(int argc, char *argv[]) {
                 }else if(m == gen){
                     bt_printHelpGen();
                 }else{
-                    bt_printHelpVaults();   // init, vaults, password, decrypt, encrypt, rm
+                    bt_printHelpVaults();   // init, vaults, password, decrypt, encrypt, remove, rename
                 }
                 return 0;
             }
@@ -137,7 +137,7 @@ int main(int argc, char *argv[]) {
         char* vaultPath = NULL;
 
         // Entrée du mot de passe
-        bt_printPromptVault(e.vault,"Master password");
+        bt_printPromptPassword(e.vault,NULL,"Master password");
         state = bt_fgetss(&vaultPWD);
         if(state == 1){
             print_ERR(ERR_SYSTEM_MSG);
@@ -204,7 +204,7 @@ int main(int argc, char *argv[]) {
         }
 
         if(e.newPassword == 1){
-            bt_printPromptEntry(e.app,e.id,"New password");
+            bt_printPromptPassword(e.app,e.id,"New password");
             state = bt_fgetss(&e.pwd);
             if(state == 1){
                 print_ERR(ERR_SYSTEM_MSG);
@@ -237,7 +237,7 @@ int main(int argc, char *argv[]) {
             }
 
             char* buffer = NULL;
-            bt_printPromptEntry(e.app,e.id,"New password again");
+            bt_printPromptPassword(e.app,e.id,"New password again");
             state = bt_fgetss(&buffer);
             if(state == 1){
                 print_ERR(ERR_SYSTEM_MSG);
@@ -499,7 +499,7 @@ int main(int argc, char *argv[]) {
         char* vaultPWD = NULL;
         char* vaultPath = NULL;
 
-        bt_printPromptVault(e.vault,"Master password");
+        bt_printPromptPassword(e.vault,NULL,"Master password");
         state = bt_fgetss(&vaultPWD);
         if(state == 1){
             print_ERR(ERR_SYSTEM_MSG);
@@ -716,7 +716,7 @@ int main(int argc, char *argv[]) {
         char* vaultPath = NULL;
 
         // Entrée du mot de passe
-        bt_printPromptVault(e.vault,"Master password");
+        bt_printPromptPassword(e.vault,NULL,"Master password");
         state = bt_fgetss(&vaultPWD);
         if(state == 1){
             print_ERR(ERR_SYSTEM_MSG);
@@ -783,7 +783,7 @@ int main(int argc, char *argv[]) {
         }
 
         if(e.newPassword == 1){
-            bt_printPromptEntry(e.app,e.id,"New password");
+            bt_printPromptPassword(e.app,e.id,"New password");
             state = bt_fgetss(&e.pwd);
             if(state == 1){
                 print_ERR(ERR_SYSTEM_MSG);
@@ -816,7 +816,7 @@ int main(int argc, char *argv[]) {
             }
 
             char* buffer = NULL;
-            bt_printPromptEntry(e.app,e.id,"New password again");
+            bt_printPromptPassword(e.app,e.id,"New password again");
             state = bt_fgetss(&buffer);
             if(state == 1){
                 print_ERR(ERR_SYSTEM_MSG);
@@ -1004,7 +1004,7 @@ int main(int argc, char *argv[]) {
         char* vaultPath = NULL;
 
         // Entrée du mot de passe
-        bt_printPromptVault(e.vault,"Master password");
+        bt_printPromptPassword(e.vault,NULL,"Master password");
         state = bt_fgetss(&vaultPWD);
         if(state == 1){
             print_ERR(ERR_SYSTEM_MSG);
@@ -1390,7 +1390,7 @@ int main(int argc, char *argv[]) {
             char* vaultPWD = NULL;
             char* buffer = NULL;
             print_INF("Remember or write down your master key, if you lose it, NO RECOVERY IS POSSIBLE");
-            bt_printPromptVault(argv[2],"New master password");
+            bt_printPromptPassword(argv[2],NULL,"New master password");
             state = bt_fgetss(&vaultPWD);
             if(state == 1){
                 print_ERR(ERR_SYSTEM_MSG);
@@ -1405,7 +1405,7 @@ int main(int argc, char *argv[]) {
                 free(pathNewVault);
                 return 1;
             }
-            bt_printPromptVault(argv[2],"New master password again");
+            bt_printPromptPassword(argv[2],NULL,"New master password again");
             state = bt_fgetss(&buffer);
             if(state == 1){
                 print_ERR(ERR_SYSTEM_MSG);
@@ -1549,7 +1549,7 @@ int main(int argc, char *argv[]) {
             // 4. On demande le mdp du vault
             char* vaultPWD = NULL;
             char* buffer = NULL;
-            bt_printPromptVault(vaultName,"Master password");
+            bt_printPromptPassword(vaultName,NULL,"Master password");
             state = bt_fgetss(&vaultPWD);
             if(state == 1){
                 print_ERR(ERR_SYSTEM_MSG);
@@ -1618,7 +1618,7 @@ int main(int argc, char *argv[]) {
             nukeString(vaultPWD,bt_strlen(vaultPWD));
             free(vaultPWD);
             print_INF("Remember or write down your master key, if you lose it, NO RECOVERY IS POSSIBLE");
-            bt_printPromptVault(vaultName,"New master password");
+            bt_printPromptPassword(vaultName,NULL,"New master password");
             state = bt_fgetss(&vaultPWD);
             if(state == 1){
                 print_ERR(ERR_SYSTEM_MSG);
@@ -1643,7 +1643,7 @@ int main(int argc, char *argv[]) {
                 free(vaultName);
                 return 1;
             }
-            bt_printPromptVault(vaultName,"New master password again");
+            bt_printPromptPassword(vaultName,NULL,"New master password again");
             state = bt_fgetss(&buffer);
             if(state == 1){
                 print_ERR(ERR_SYSTEM_MSG);
@@ -1769,7 +1769,7 @@ int main(int argc, char *argv[]) {
             }
 
             char* vaultPWD = NULL;
-            bt_printPromptVault(vaultName,"Master password");
+            bt_printPromptPassword(vaultName,NULL,"Master password");
             state = bt_fgetss(&vaultPWD);
             if(state == 1){
                 print_ERR(ERR_SYSTEM_MSG);
@@ -2007,7 +2007,7 @@ int main(int argc, char *argv[]) {
             char* vaultPWD = NULL;
             char* buffer = NULL;
             print_INF("Remember or write down your master key, if you lose it, NO RECOVERY IS POSSIBLE");
-            bt_printPromptVault(vaultName,"New master password");
+            bt_printPromptPassword(vaultName,NULL,"New master password");
             state = bt_fgetss(&vaultPWD);
             if(state == 1){
                 print_ERR(ERR_SYSTEM_MSG);
@@ -2026,7 +2026,7 @@ int main(int argc, char *argv[]) {
                 free(vaultName);
                 return 1;
             }
-            bt_printPromptVault(vaultName,"New master password again");
+            bt_printPromptPassword(vaultName,NULL,"New master password again");
             state = bt_fgetss(&buffer);
             if(state == 1){
                 print_ERR(ERR_SYSTEM_MSG);
@@ -2149,10 +2149,10 @@ int main(int argc, char *argv[]) {
             free(jsonPath);
             free(vaultPath);
             free(vaultName);
-        }else if(bt_strcmp(argv[1],"rm") == 0){
-            // cshield rm <vault name> : vérifie le mot de passe (en mémoire), demande confirmation, puis écrase et supprime le vault
+        }else if(bt_strcmp(argv[1],"remove") == 0){
+            // cshield remove <vault name> : vérifie le mot de passe (en mémoire), demande confirmation, puis écrase et supprime le vault
             if(argc != 3 || argv[2][0] == '\0'){
-                print_WRN("Vault name missing, usage : cshield rm <vault name>");
+                print_WRN("Vault name missing, usage : cshield remove <vault name>");
                 return 1;
             }
             if(argv[2][0] == '.' || bt_strpbrk(argv[2],"/\\:*?\"<>|") != -1){
@@ -2189,7 +2189,7 @@ int main(int argc, char *argv[]) {
 
             // 2. Mot de passe du vault
             char* vaultPWD = NULL;
-            bt_printPromptVault(argv[2],"Master password");
+            bt_printPromptPassword(argv[2],NULL,"Master password");
             state = bt_fgetss(&vaultPWD);
             if(state == 1){
                 print_ERR(ERR_SYSTEM_MSG);
@@ -2263,7 +2263,7 @@ int main(int argc, char *argv[]) {
             if(isDefault == 1){
                 print_WRN("'%s' is your default vault",argv[2]);
                 print_INF("Enter the name of the new default vault (leave empty for no default vault)");
-                bt_printPromptVault(NULL,"New default vault");
+                bt_printPromptText(NULL,"New default vault");
                 char input[256];
                 if(fgets_safe(input)){
                     print_ERR(ERR_SYSTEM_MSG);
@@ -2329,6 +2329,65 @@ int main(int argc, char *argv[]) {
                 }
                 free(newDefaultVault);
             }
+        }else if(bt_strcmp(argv[1],"rename") == 0){
+            // cshield rename <old name> <new name> : renomme le fichier du vault, puis met à jour default_vault si besoin
+            if(argc != 4 || argv[2][0] == '\0' || argv[3][0] == '\0'){
+                print_WRN("Invalid parameters, usage : cshield rename <old name> <new name>");
+                return 1;
+            }
+            if(argv[2][0] == '.' || bt_strpbrk(argv[2],"/\\:*?\"<>|") != -1){
+                print_WRN("Invalid old vault name '%s'",argv[2]);
+                return 1;
+            }
+            if(argv[3][0] == '.' || bt_strpbrk(argv[3],"/\\:*?\"<>|") != -1){
+                print_WRN("Invalid new vault name '%s'",argv[3]);
+                return 1;
+            }
+
+            state = vaultAreadyCreated(argv[2]);
+            if(state == -1){
+                print_ERR(ERR_SYSTEM_MSG);
+                return 1;
+            }else if(state == 0){
+                print_WRN("No vault named '%s'",argv[2]);
+                return 1;
+            }
+
+            state = vaultAreadyCreated(argv[3]);
+            if(state == -1){
+                print_ERR(ERR_SYSTEM_MSG);
+                return 1;
+            }else if(state == 1){
+                print_WRN("A vault named '%s' already exists",argv[3]);
+                return 1;
+            }
+
+            int isDefault = 0;
+            char* defaultVault = NULL;
+            if(getDefaultVault(&defaultVault)){
+                print_ERR(ERR_SYSTEM_MSG);
+                return 1;
+            }
+            if(bt_strcmp(defaultVault,argv[2]) == 0){
+                isDefault = 1;
+            }
+            free(defaultVault);
+
+            if(renameVault(argv[2],argv[3])){
+                print_ERR("Impossible to rename the vault '%s'",argv[2]);
+                return 1;
+            }
+            print_SUC("The vault '%s' has been successfully renamed to '%s'",argv[2],argv[3]);
+
+            // Seulement maintenant que le fichier est renommé : sinon la conf pointerait vers un vault absent
+            if(isDefault){
+                if(setDefaultVault(argv[3])){
+                    print_ERR("Impossible to change 'default_vault' in conf.json");
+                    return 1;
+                }
+                print_INF("'%s' is now your default vault",argv[3]);
+            }
+
         }
         break;
     }

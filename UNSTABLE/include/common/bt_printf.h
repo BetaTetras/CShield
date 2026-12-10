@@ -33,14 +33,16 @@ void print_WRN(const char* format, ...) BT_PRINTF_CHECK(1,2);   // ⚑  WARNING 
 void print_SUC(const char* format, ...) BT_PRINTF_CHECK(1,2);   // ✓  SUCCESS  en vert
 
 // Invites de saisie, sans retour à la ligne (la saisie suit sur la même ligne) :
-//   bt_printPromptVault("perso","Master password")            ›  VLT  perso · Master password :           (bleu)
-//   bt_printPromptVault(NULL,"New default vault")             ›  VLT  · New default vault :               (bleu, sans nom)
-//   bt_printPromptEntry("github","bob","New password")        ›  ENT  github / bob · New password :       (vert)
-//   bt_printPromptConfirm("Accept")                           ›  ASK  · Accept ? [Y/n] :                  (ambre, avant getValidation)
-// vaultName NULL : pas de nom affiché. app ou id NULL : « ? ». label NULL : texte par défaut.
-void bt_printPromptVault(const char* vaultName,const char* label);
-void bt_printPromptEntry(const char* app,const char* id,const char* label);
+//   bt_printPromptPassword("perso",NULL,"Master password")       ›  PWD  perso - Master password :           (bleu)
+//   bt_printPromptPassword("github","bob","New password")        ›  PWD  github / bob - New password :       (bleu)
+//   bt_printPromptConfirm("Accept")                              ›  ASK  - Accept ? [Y/n] :                  (ambre, avant getValidation)
+//   bt_printPromptText(NULL,"New default vault")                 ›  ENT  - New default vault :               (vert)
+// PWD : tout ce qui touche à un mot de passe (vault ou entrée). ASK : validations Y/n. ENT : saisie de texte.
+// context / subContext NULL : rien d'affiché (subContext seul est ignoré). label NULL : texte par défaut.
+// Les couleurs sont les PROMPT_*_COLOR en tête de la section « Invites de saisie » de bt_printf.c.
+void bt_printPromptPassword(const char* context,const char* subContext,const char* label);
 void bt_printPromptConfirm(const char* label);
+void bt_printPromptText(const char* context,const char* label);
 
 // Boîtes d'affichage de shw : cadre gris clair, couleurs ANSI 24 bits, tout en UTF-8.
 // Les quatre fonctions renvoient 0 si tout va bien, 1 si un paramètre est invalide (écrit dans error.log).
@@ -68,12 +70,12 @@ int bt_boxMultiEntry(const CShieldEntry* entries,size_t nbOfEntries,int show);
 
 // Résultat de shw --tags : colonnes App, ID, Password, Tags, Updated. Dégradé vert menthe vers citron de colonne en
 // colonne, comme le tableau multi. tags / nbOfTags sont les tags cherchés, logicalOperator vaut '&' (tous) ou '|'
-// (au moins un) : ils servent seulement au titre « Tags: a AND b · 3 entries ».
+// (au moins un) : ils servent seulement au titre « Tags: a AND b - 3 entries ».
 int bt_boxTagsMatching(const CShieldEntry* entries,size_t nbOfEntries,int show,char** tags,size_t nbOfTags,char logicalOperator);
 
 // Résultat de shw --search : colonnes App, ID, Password, Tags, Updated, Match. Dégradé violet vers magenta de colonne
 // en colonne ; Match affiche entry.matchingSrc (par exemple « id, note »), « - » s'il est vide. words / nbOfWords
-// sont les mots cherchés, logicalOperator vaut '&' ou '|' (titre « Search: a OR b · 2 entries »).
+// sont les mots cherchés, logicalOperator vaut '&' ou '|' (titre « Search: a OR b - 2 entries »).
 int bt_boxWordMatching(const CShieldEntry* entries,size_t nbOfEntries,int show,char** words,size_t nbOfWords,char logicalOperator);
 
 // Liste des vaults (CShield vaults) : colonnes Vault, Size (alignée à droite, en B / KB / MB / GB) et Compare, une barre
@@ -113,6 +115,6 @@ int bt_printHelpMdf();
 int bt_printHelpDlt();
 int bt_printHelpShw();
 int bt_printHelpGen();
-int bt_printHelpVaults();      // init, vaults, password, decrypt, encrypt et rm
+int bt_printHelpVaults();      // init, vaults, password, decrypt, encrypt, remove et rename
 
 #endif

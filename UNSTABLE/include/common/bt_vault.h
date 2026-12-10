@@ -20,6 +20,9 @@ int getAllVaultNameAndSize(char*** dest,size_t** sizes,size_t* numberOfSize);
 int getSizeFromPath(char* path,size_t* dest);
 // Écrase le fichier par des zéros puis le supprime. 0 OK, 1 fichier toujours présent, 2 supprimé sans écrasement complet
 int eraseVault(const char* path);
+// Renomme le vault oldName en newName (noms sans .cshield). 0 OK, 1 erreur (écrite dans error.log).
+// Sous Windows, refuse d'écraser un vault existant ; sous Linux rename écrase : vérifier avant avec vaultAreadyCreated.
+int renameVault(const char* oldName,const char* newName);
 int isFileOpenable(char* path);
 
 // Vérifie qu'un JSON a bien la structure d'un vault. Renvoie 0 si OK, 1 en cas d'erreur interne, 2 si le JSON est invalide (res dit où et pourquoi).
