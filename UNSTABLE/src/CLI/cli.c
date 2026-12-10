@@ -68,7 +68,7 @@ int main(int argc, char *argv[]) {
              isOneOfThemEqual(argv[1],3,"--help","-h","-H") ||
              isOneOfThemEqual(argv[1],3,"--version","-v","-V")){
         m = inf;
-    }else if(isOneOfThemEqual(argv[1],7,"init","vaults","password","decrypt","encrypt","remove","rename")){
+    }else if(isOneOfThemEqual(argv[1],8,"init","vaults","password","decrypt","encrypt","remove","rename","copy")){
         m = mng;
     }else{
         print_WRN("Unknown command '%s'",argv[1]);
@@ -93,7 +93,7 @@ int main(int argc, char *argv[]) {
                 }else if(m == gen){
                     bt_printHelpGen();
                 }else{
-                    bt_printHelpVaults();   // init, vaults, password, decrypt, encrypt, remove, rename
+                    bt_printHelpVaults();   // init, vaults, password, decrypt, encrypt, remove, rename, copy
                 }
                 return 0;
             }
@@ -1755,62 +1755,80 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
 
+            // Chemins avant toute question : si le .json existe déjà, on s'arrête sans demander le mot de passe
+            char* vaultPath = NULL;
+            if(getVaultPathFromName(&vaultPath,vaultName)){
+                print_ERR(ERR_SYSTEM_MSG);
+                free(vaultName);
+                return 1;
+            }
+            char* pathJson = NULL;
+            if(getVaultPathFromName(&pathJson, vaultName)){
+                print_ERR(ERR_SYSTEM_MSG);
+                free(vaultPath);
+                free(vaultName);
+                return 1;
+            }
+            pathJson[bt_strlen(pathJson) - 8] = '\0';              // retire ".cshield" (8 caractères)
+            // pathJson est en Windows-1252 sous Windows (pour fopen) : pathJsonDisplay est sa version UTF-8 pour l'affichage et le journal
+            char* pathJsonDisplay = NULL;
+            if(bt_strcat(&pathJson, ".json")){                     // .../vaults/privé.json
+                state = 1;
+            }else{
+                #ifdef _WIN32
+                    state = bt_cp1252ToUtf8(&pathJsonDisplay,pathJson);
+                #else
+                    state = bt_strcpy(&pathJsonDisplay,pathJson);
+                #endif
+            }
+            if(state){
+                print_ERR(ERR_SYSTEM_MSG);
+                free(vaultPath);
+                free(vaultName);
+                free(pathJson);
+                free(pathJsonDisplay);
+                return 1;
+            }
+            if(isFileOpenable(pathJson)){
+                print_WRN("'%s' already exists, move or delete it before decrypting",pathJsonDisplay);
+                free(vaultPath);
+                free(vaultName);
+                free(pathJson);
+                free(pathJsonDisplay);
+                return 1;
+            }
+
             print_WRN("Do you really want to decrypt '%s' vault ?",vaultName);
             bt_printPromptConfirm("Accept");
             state = getValidation();
-            if(state == 0){
-                print_INF("Action canceled");
+            if(state == 0 || state == 2){
+                if(state == 0){
+                    print_INF("Action canceled");
+                }else{
+                    print_WRN("Not a valid response, action canceled (must answer 'Y' or 'N')");
+                }
+                free(vaultPath);
                 free(vaultName);
-                return 1;
-            }else if(state == 2){
-                print_WRN("Not a valid response, action canceled (must answer 'Y' or 'N')");
-                free(vaultName);
+                free(pathJson);
+                free(pathJsonDisplay);
                 return 1;
             }
 
             char* vaultPWD = NULL;
             bt_printPromptPassword(vaultName,NULL,"Master password");
             state = bt_fgetss(&vaultPWD);
-            if(state == 1){
-                print_ERR(ERR_SYSTEM_MSG);
-                free(vaultName);
-                return 1;
-            }else if(state != 0){
-                if(state == 3){
+            if(state != 0){
+                if(state == 1){
+                    print_ERR(ERR_SYSTEM_MSG);
+                }else if(state == 3){
                     print_INF("Action canceled");
                 }else{
                     print_WRN("The entered password is empty");
                 }
-                free(vaultName);
-                return 1;
-            }
-
-            char* vaultPath = NULL;
-            if(getVaultPathFromName(&vaultPath,vaultName)){
-                print_ERR(ERR_SYSTEM_MSG);
-                free(vaultName);
-                nukeString(vaultPWD,bt_strlen(vaultPWD));
-                free(vaultPWD);
-                return 1;
-            }
-            char* pathJson = NULL;
-            if(getVaultPathFromName(&pathJson, vaultName)){
-                print_ERR(ERR_SYSTEM_MSG);
-                nukeString(vaultPWD,bt_strlen(vaultPWD));
-                free(vaultPWD);
-                free(vaultPath);
-                free(vaultName);
-                return 1;
-            }
-            pathJson[bt_strlen(pathJson) - 8] = '\0';              // retire ".cshield" (8 caractères)
-            bt_strcat(&pathJson, ".json");                         // .../vaults/privé.json
-            if(isFileOpenable(pathJson)){
-                print_ERR("'%s' already exist",pathJson);
-                nukeString(vaultPWD,bt_strlen(vaultPWD));
-                free(vaultPWD);
                 free(vaultPath);
                 free(vaultName);
                 free(pathJson);
+                free(pathJsonDisplay);
                 return 1;
             }
 
@@ -1832,6 +1850,7 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 free(vaultName);
                 free(pathJson);
+                free(pathJsonDisplay);
                 return 1;
             }else if(state == 2){
                 print_ERR("Vault size >= 64 MB");
@@ -1844,6 +1863,7 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 free(vaultName);
                 free(pathJson);
+                free(pathJsonDisplay);
                 return 1;
             }
 
@@ -1861,6 +1881,7 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 free(vaultName);
                 free(pathJson);
+                free(pathJsonDisplay);
                 return 1;
             }
 
@@ -1876,10 +1897,13 @@ int main(int argc, char *argv[]) {
                 free(vaultPath);
                 free(vaultName);
                 free(pathJson);
+                free(pathJsonDisplay);
                 return 1;
             }
 
-            print_SUC("The vault '%s' has been successfully decrypted",vaultName);
+            bt_logVaultAction('d',vaultName,pathJsonDisplay);
+            print_SUC("The vault '%s' has been successfully decrypted to '%s'",vaultName,pathJsonDisplay);
+            print_WRN("This file is NOT encrypted : delete it (or re-encrypt it with 'cshield encrypt ... -e') once done");
             uint8_tToZero(vault_Encrypted_b,vault_Encrypted_b_size);
             free(vault_Encrypted_b);
             uint8_tToZero(vault_Decrypted_b,vault_Decrypted_b_size);
@@ -1889,6 +1913,7 @@ int main(int argc, char *argv[]) {
             free(vaultPath);
             free(vaultName);
             free(pathJson);
+            free(pathJsonDisplay);
         }else if(bt_strcmp(argv[1],"encrypt") == 0){
             // 1. Paramètres : cshield encrypt <file.json> <vault name> [--erase|-e] [--replace|-r]
             if(argc < 4 || argc > 6 || argv[2][0] == '\0' || argv[3][0] == '\0'){
@@ -2114,7 +2139,7 @@ int main(int argc, char *argv[]) {
                 free(vaultName);
                 return 1;
             }
-
+            bt_logVaultAction(alreadyExisting == 1 ? 'E' : 'e',vaultName,argv[2]);
 
             if(erase == 0){
                 print_WRN("Do you want to safe-erase the unencrypted JSON file?");
@@ -2131,11 +2156,11 @@ int main(int argc, char *argv[]) {
             if(erase == 1){
                 state = eraseVault(jsonPath);
                 if(state == 2){
-                    print_WRN("The unencrypted JSON file was deleted but could not be overwritten first (%s)\n",argv[2]);
+                    print_WRN("The unencrypted JSON file was deleted but could not be overwritten first (%s)",argv[2]);
                 }else if(state){
-                    print_WRN("The unencrypted JSON file could not be erased, delete '%s' manually\n",argv[2]);
+                    print_WRN("The unencrypted JSON file could not be erased, delete '%s' manually",argv[2]);
                 }else{
-                    print_INF("Unencrypted JSON file safe-erased (%s)\n",argv[2]);
+                    print_INF("Unencrypted JSON file safe-erased (%s)",argv[2]);
                 }
             }
 
@@ -2313,6 +2338,7 @@ int main(int argc, char *argv[]) {
             }else if(state == 2){
                 print_WRN("The vault '%s' was deleted but could not be overwritten first",argv[2]);
             }
+            bt_logVaultAction('x',argv[2],NULL);
             print_SUC("The vault '%s' has been successfully safe-erased",argv[2]);
 
             // 7. Mise à jour de default_vault, seulement maintenant que le vault n'existe plus
@@ -2377,6 +2403,7 @@ int main(int argc, char *argv[]) {
                 print_ERR("Impossible to rename the vault '%s'",argv[2]);
                 return 1;
             }
+            bt_logVaultAction('r',argv[2],argv[3]);
             print_SUC("The vault '%s' has been successfully renamed to '%s'",argv[2],argv[3]);
 
             // Seulement maintenant que le fichier est renommé : sinon la conf pointerait vers un vault absent
@@ -2388,6 +2415,48 @@ int main(int argc, char *argv[]) {
                 print_INF("'%s' is now your default vault",argv[3]);
             }
 
+        }else if(bt_strcmp(argv[1],"copy") == 0){
+            // cshield copy <vault name> <new vault name> : copie le fichier chiffré tel quel (même mot de passe)
+            if(argc != 4 || argv[2][0] == '\0' || argv[3][0] == '\0'){
+                print_WRN("Wrong parameters, usage : cshield copy <vault name> <new vault name>");
+                return 1;
+            }
+            // Avant les tests d'existence : un nom comme "../x" n'est jamais trouvé dans le dossier des vaults
+            if(argv[2][0] == '.' || bt_strpbrk(argv[2],"/\\:*?\"<>|") != -1){
+                print_WRN("Invalid vault name '%s'",argv[2]);
+                return 1;
+            }
+            if(argv[3][0] == '.' || bt_strpbrk(argv[3],"/\\:*?\"<>|") != -1){
+                print_WRN("Invalid new vault name '%s'",argv[3]);
+                return 1;
+            }
+
+            state = vaultAreadyCreated(argv[2]);
+            if(state == -1){
+                print_ERR(ERR_SYSTEM_MSG);
+                return 1;
+            }else if(state == 0){
+                print_WRN("No vault named '%s'",argv[2]);
+                return 1;
+            }
+
+            state = vaultAreadyCreated(argv[3]);
+            if(state == -1){
+                print_ERR(ERR_SYSTEM_MSG);
+                return 1;
+            }else if(state == 1){
+                print_WRN("A vault named '%s' already exists",argv[3]);
+                return 1;
+            }
+
+            // copyVault écrit avec writeVault, qui écrase : l'absence de argv[3] vient d'être vérifiée
+            if(copyVault(argv[2],argv[3])){
+                print_ERR("Impossible to copy the vault '%s'",argv[2]);
+                return 1;
+            }
+
+            bt_logVaultAction('c',argv[2],argv[3]);
+            print_SUC("The vault '%s' has been successfully copied to '%s'",argv[2],argv[3]);
         }
         break;
     }

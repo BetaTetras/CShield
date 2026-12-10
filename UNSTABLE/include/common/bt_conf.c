@@ -18,6 +18,7 @@
 #include "bt_conf.h"
 #include "bt_string.h"
 #include "bt_log.h"
+#include "bt_printf.h"
 
 int getConfPath(char** dest){
     if(dest == NULL){
@@ -269,6 +270,238 @@ int setDefaultVault(char* newDefaultVault){
 
     freeValue(conf);
     return 0;
+}
+
+// En dessous, la dérivation de clé devient trop rapide à attaquer par force brute (600 000 par défaut, recommandation OWASP)
+#define PBKDF2_MIN_ITERATIONS 100000
+
+// Valeur qui suit le flag argv[i] : NULL (et WRN affiché) si le flag est déjà utilisé ou si la valeur manque.
+// allowEmpty : "" est accepté comme valeur (ex : --default_vault "" pour ne plus avoir de vault par défaut).
+// Marque le flag comme utilisé et avance i sur la valeur.
+static char* confFlagValue(char* argv[],int argc,int* i,int* alreadyUsed,int allowEmpty){
+    if(*alreadyUsed == 1){
+        print_WRN("Parameter '%s' already used",argv[*i]);
+        return NULL;
+    }
+    if(*i+1 >= argc || argv[*i+1][0] == '-' || (argv[*i+1][0] == '\0' && !allowEmpty)){
+        print_WRN("Value missing after '%s'",argv[*i]);
+        return NULL;
+    }
+    *alreadyUsed = 1;
+    (*i)++;
+    return argv[*i];
+}
+
+// "true" -> 1, "false" -> 0, sinon -1 (et WRN affiché)
+static int confBoolValue(const char* flag,const char* value){
+    if(bt_strcmp(value,"true") == 0){
+        return 1;
+    }else if(bt_strcmp(value,"false") == 0){
+        return 0;
+    }
+    print_WRN("'%s' must be 'true' or 'false' (got '%s')",flag,value);
+    return -1;
+}
+
+// Entier strictement positif -> sa valeur, sinon -1 (et WRN affiché)
+static int confPositiveIntValue(const char* flag,const char* value){
+    int res = 0;
+    int state = bt_strtoi(value,&res);
+    if(state == 3){
+        print_WRN("Value of '%s' too big to fit in an integer",flag);
+        return -1;
+    }else if(state != 0 || res <= 0){
+        print_WRN("'%s' must be a positive integer (got '%s')",flag,value);
+        return -1;
+    }
+    return res;
+}
+
+// Remplace *field (déjà alloué ou NULL) par une copie de value : 0 si OK, 1 erreur (écrite dans error.log)
+static int confReplaceString(char** field,const char* value){
+    char* copy = NULL;
+    if(bt_strcpy(&copy,value)){
+        LOG_ERROR("Error while copying a string (bt_strcpy)");
+        free(copy);
+        return 1;
+    }
+    free(*field);
+    *field = copy;
+    return 0;
+}
+
+// Valeurs actuelles de conf.json dans conf (chaînes allouées) : 0 si OK, 1 erreur (écrite dans error.log, conf remis à zéro)
+static int readConfStruct(CShieldConf* conf){
+    *conf = (CShieldConf){0};
+    if(getDefaultVault(&conf->default_vault) || getVaultsPath(&conf->vaults_dir_path) ||
+       getActionLoggerPath(&conf->log_action_path) || getGenParam(&conf->gen)){
+        LOG_ERROR("Impossible to read the current values of conf.json");
+        freeConfStruct(conf);
+        return 1;
+    }
+    conf->log_action = isActionLoggerActivated();
+    if(conf->log_action == -1){
+        freeConfStruct(conf);
+        return 1;
+    }
+
+    JsonValue confJson;
+    if(getConf(&confJson)){
+        freeConfStruct(conf);
+        return 1;
+    }
+    size_t indexPbkdf2 = getIndexFromObjectWithKey(confJson.value.object,"pbkdf2_iterations");
+    if(indexPbkdf2 == (size_t)-1 || confJson.value.object->listeOfPair[indexPbkdf2].value.type != JSON_NUMBER){
+        LOG_ERROR("conf.json altered (no 'pbkdf2_iterations' key or not an integer)");
+        freeValue(confJson);
+        freeConfStruct(conf);
+        return 1;
+    }
+    conf->pbkdf2_iterations = confJson.value.object->listeOfPair[indexPbkdf2].value.value.integer;
+    freeValue(confJson);
+    return 0;
+}
+
+void freeConfStruct(CShieldConf* conf){
+    if(conf == NULL){
+        return;
+    }
+    free(conf->default_vault);
+    free(conf->vaults_dir_path);
+    free(conf->log_action_path);
+    *conf = (CShieldConf){0};
+}
+
+// cshield <commande> --default_vault <name> --vaults_dir_path <path> --log_action <true|false> --log_action_path <path>
+//                    --pbkdf2_iterations <n> --length <n> --uppercase|--lowercase|--digits|--symbols <true|false>
+// conf part des valeurs actuelles de conf.json : seuls les paramètres donnés les remplacent.
+// --default_vault "" : plus de vault par défaut. --pbkdf2_iterations : au moins PBKDF2_MIN_ITERATIONS.
+// Vérifie la syntaxe et que le générateur garde au moins un type de caractère. L'existence du vault, du dossier... est à l'appelant.
+// 0 si OK (libérer ensuite avec freeConfStruct), 1 paramètre invalide (WRN déjà affiché),
+// 2 erreur système (écrite dans error.log, afficher ERR_SYSTEM_MSG). Si 1 ou 2, conf est déjà libéré et remis à zéro.
+static int fillUpConfFromARGV(CShieldConf* conf,char* argv[],int argc){
+    int paramDefault = 0;
+    int paramVaultPath = 0;
+    int paramLogAction = 0;
+    int paramLogActionPath = 0;
+    int paramPbkdf2 = 0;
+    int length = 0;
+    int uppercase = 0;
+    int lowercase = 0;
+    int digits = 0;
+    int symbols = 0;
+
+    *conf = (CShieldConf){0};
+
+    if(argc <= 2){
+        print_WRN("No parameter given, see 'cshield --help'");
+        return 1;
+    }
+
+    // 1. Valeurs actuelles : tout paramètre non donné garde celle de conf.json
+    if(readConfStruct(conf)){
+        return 2;
+    }
+
+    // 2. Paramètres donnés. ret : 0 OK, 1 paramètre invalide, 2 erreur système
+    int ret = 0;
+    int number = 0;
+    for(int i=2;i<argc && ret == 0;i++){
+        char* flag = argv[i];
+        char* value = NULL;
+        if(bt_strcmp("--default_vault",flag) == 0){
+            value = confFlagValue(argv,argc,&i,&paramDefault,1);
+            if(value == NULL){
+                ret = 1;
+            }else if(value[0] == '.' || bt_strpbrk(value,"/\\:*?\"<>|") != -1){
+                print_WRN("Invalid vault name '%s'",value);
+                ret = 1;
+            }else if(confReplaceString(&conf->default_vault,value)){
+                ret = 2;
+            }
+        }else if(bt_strcmp("--vaults_dir_path",flag) == 0){
+            value = confFlagValue(argv,argc,&i,&paramVaultPath,0);
+            if(value == NULL){
+                ret = 1;
+            }else if(confReplaceString(&conf->vaults_dir_path,value)){
+                ret = 2;
+            }
+        }else if(bt_strcmp("--log_action",flag) == 0){
+            value = confFlagValue(argv,argc,&i,&paramLogAction,0);
+            if(value == NULL || (number = confBoolValue(flag,value)) == -1){
+                ret = 1;
+            }else{
+                conf->log_action = number;
+            }
+        }else if(bt_strcmp("--log_action_path",flag) == 0){
+            value = confFlagValue(argv,argc,&i,&paramLogActionPath,0);
+            if(value == NULL){
+                ret = 1;
+            }else if(confReplaceString(&conf->log_action_path,value)){
+                ret = 2;
+            }
+        }else if(bt_strcmp("--pbkdf2_iterations",flag) == 0){
+            value = confFlagValue(argv,argc,&i,&paramPbkdf2,0);
+            if(value == NULL || (number = confPositiveIntValue(flag,value)) == -1){
+                ret = 1;
+            }else if(number < PBKDF2_MIN_ITERATIONS){
+                print_WRN("'%s' must be at least %d (got %d), fewer iterations make brute force too easy",flag,PBKDF2_MIN_ITERATIONS,number);
+                ret = 1;
+            }else{
+                conf->pbkdf2_iterations = number;
+            }
+        }else if(bt_strcmp("--length",flag) == 0){
+            value = confFlagValue(argv,argc,&i,&length,0);
+            if(value == NULL || (number = confPositiveIntValue(flag,value)) == -1){
+                ret = 1;
+            }else{
+                conf->gen.lenght = number;
+            }
+        }else if(bt_strcmp("--uppercase",flag) == 0){
+            value = confFlagValue(argv,argc,&i,&uppercase,0);
+            if(value == NULL || (number = confBoolValue(flag,value)) == -1){
+                ret = 1;
+            }else{
+                conf->gen.uppercase = number;
+            }
+        }else if(bt_strcmp("--lowercase",flag) == 0){
+            value = confFlagValue(argv,argc,&i,&lowercase,0);
+            if(value == NULL || (number = confBoolValue(flag,value)) == -1){
+                ret = 1;
+            }else{
+                conf->gen.lowercase = number;
+            }
+        }else if(bt_strcmp("--digits",flag) == 0){
+            value = confFlagValue(argv,argc,&i,&digits,0);
+            if(value == NULL || (number = confBoolValue(flag,value)) == -1){
+                ret = 1;
+            }else{
+                conf->gen.digits = number;
+            }
+        }else if(bt_strcmp("--symbols",flag) == 0){
+            value = confFlagValue(argv,argc,&i,&symbols,0);
+            if(value == NULL || (number = confBoolValue(flag,value)) == -1){
+                ret = 1;
+            }else{
+                conf->gen.symbols = number;
+            }
+        }else{
+            print_WRN("Unknown parameter '%s'",flag);
+            ret = 1;
+        }
+    }
+
+    // 3. Le générateur doit garder au moins un type de caractère (conf->gen contient déjà les valeurs combinées)
+    if(ret == 0 && (uppercase || lowercase || digits || symbols) &&
+       !conf->gen.uppercase && !conf->gen.lowercase && !conf->gen.digits && !conf->gen.symbols){
+        print_WRN("The generator needs at least one character type (uppercase, lowercase, digits or symbols) set to true");
+        ret = 1;
+    }
+
+    if(ret){
+        freeConfStruct(conf);
+    }
+    return ret;
 }
 
 int writeConf(const JsonValue* newConf){

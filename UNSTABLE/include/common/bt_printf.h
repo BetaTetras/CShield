@@ -115,6 +115,6 @@ int bt_printHelpMdf();
 int bt_printHelpDlt();
 int bt_printHelpShw();
 int bt_printHelpGen();
-int bt_printHelpVaults();      // init, vaults, password, decrypt, encrypt, remove et rename
+int bt_printHelpVaults();      // init, vaults, password, decrypt, encrypt, remove, rename et copy
 
 #endif

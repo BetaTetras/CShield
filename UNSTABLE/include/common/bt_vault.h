@@ -23,6 +23,9 @@ int eraseVault(const char* path);
 // Renomme le vault oldName en newName (noms sans .cshield). 0 OK, 1 erreur (écrite dans error.log).
 // Sous Windows, refuse d'écraser un vault existant ; sous Linux rename écrase : vérifier avant avec vaultAreadyCreated.
 int renameVault(const char* oldName,const char* newName);
+// Copie le vault srcVaultName en destVaultName (noms sans .cshield) : contenu chiffré tel quel, même mot de passe.
+// 0 OK, 1 erreur (écrite dans error.log). writeVault écrase : vérifier avant que destVaultName n'existe pas.
+int copyVault(const char* srcVaultName,const char* destVaultName);
 int isFileOpenable(char* path);
 
 // Vérifie qu'un JSON a bien la structure d'un vault. Renvoie 0 si OK, 1 en cas d'erreur interne, 2 si le JSON est invalide (res dit où et pourquoi).

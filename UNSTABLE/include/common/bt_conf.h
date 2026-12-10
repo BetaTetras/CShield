@@ -17,5 +17,6 @@ int getGenParam(GenParameter* p);                                     // remplit
 
 int writeConf(const JsonValue* newConf);                              // réécrit conf.json via un .tmp puis un rename : 0 si OK, 1 sinon (ancien fichier intact)
 int setDefaultVault(char* newDefaultVault);                           // change "default_vault" dans conf.json ("" = aucun) : 0 si OK, 1 sinon
+void freeConfStruct(CShieldConf* conf);                               // libère les chaînes d'un CShieldConf et le remet à zéro (NULL accepté)
 
 #endif

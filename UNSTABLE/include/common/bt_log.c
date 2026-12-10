@@ -44,35 +44,47 @@ void bt_logError(const char* file,int line,const char* func,const char* reason){
     fclose(log_f);
 }    
 
-void bt_logAction(char methode,char* vault,int numberOfModif){
+// Ouvre le fichier du journal des actions en ajout et remplit time_str (heure locale).
+// Renvoie NULL si log_action vaut false ou en cas d'erreur (écrite dans error.log) : il n'y a alors rien à écrire.
+static FILE* openActionLog(char time_str[32]){
     int state;
     state = isActionLoggerActivated();
     if(state == -1){
         LOG_ERROR("Something went wrong while fetching the status of log_action in the conf");
-        return;
+        return NULL;
     }else if(state == 0){
         // Logger == false -> On log rien
-        return;
+        return NULL;
     }
 
     char* logActionPath = NULL;
     state = getActionLoggerPath(&logActionPath);
     if(state == 1){
         LOG_ERROR("Something went wrong while fetching the path of the action logger");
-        return;
+        return NULL;
     }
     FILE* log_f = fopen(logActionPath, "a");
     free(logActionPath);
     if(log_f == NULL){
         LOG_ERROR("Impossible to open the action log file (log_action_path in conf.json, does the folder exist ?)");
-        return;
+        return NULL;
     }
 
-    char time_str[32] = "?";
+    time_str[0] = '?';
+    time_str[1] = '\0';
     time_t t = time(NULL);
     struct tm* now = localtime(&t);
     if(now != NULL){
-        strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", now);
+        strftime(time_str, 32, "%Y-%m-%d %H:%M:%S", now);
+    }
+    return log_f;
+}
+
+void bt_logAction(char methode,char* vault,int numberOfModif){
+    char time_str[32];
+    FILE* log_f = openActionLog(time_str);
+    if(log_f == NULL){
+        return;
     }
 
     if(methode == '-'){
@@ -93,6 +105,34 @@ void bt_logAction(char methode,char* vault,int numberOfModif){
         fprintf(log_f,"[+] - %s - '%s' - Vault created\n",time_str,vault);
     }else{
         fprintf(log_f,"[%c] - %s - '%s' - unknown action\n",'?',time_str,vault);
+    }
+    fclose(log_f);
+}
+
+void bt_logVaultAction(char methode,const char* vault,const char* target){
+    char time_str[32];
+    FILE* log_f = openActionLog(time_str);
+    if(log_f == NULL){
+        return;
+    }
+    if(target == NULL){
+        target = "?";
+    }
+
+    if(methode == 'd'){
+        fprintf(log_f,"[>] - %s - '%s' - Decrypted to plain JSON '%s'\n",time_str,vault,target);
+    }else if(methode == 'e'){
+        fprintf(log_f,"[<] - %s - '%s' - Vault created from JSON '%s'\n",time_str,vault,target);
+    }else if(methode == 'E'){
+        fprintf(log_f,"[<] - %s - '%s' - Vault replaced from JSON '%s'\n",time_str,vault,target);
+    }else if(methode == 'x'){
+        fprintf(log_f,"[x] - %s - '%s' - Vault removed\n",time_str,vault);
+    }else if(methode == 'r'){
+        fprintf(log_f,"[~] - %s - '%s' - Vault renamed to '%s'\n",time_str,vault,target);
+    }else if(methode == 'c'){
+        fprintf(log_f,"[=] - %s - '%s' - Vault copied to '%s'\n",time_str,vault,target);
+    }else{
+        fprintf(log_f,"[?] - %s - '%s' - unknown action\n",time_str,vault);
     }
     fclose(log_f);
 }

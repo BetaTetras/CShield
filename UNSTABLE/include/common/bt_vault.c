@@ -353,6 +353,39 @@ int renameVault(const char* oldName,const char* newName){
     return 0;
 }
 
+int copyVault(const char* srcVaultName,const char* destVaultName){
+    uint8_t* srcVault_b = NULL;
+    size_t srcVault_size = 0;
+
+    char* srcPath = NULL;
+    char* destPath = NULL;
+    if(getVaultPathFromName(&srcPath,srcVaultName)){
+        return 1;
+    }
+    if(getVaultPathFromName(&destPath,destVaultName)){
+        free(srcPath);
+        return 1;
+    }
+
+    if(readVault(&srcVault_b,&srcVault_size,srcPath)){
+        free(srcPath);
+        free(destPath);
+        return 1;
+    }
+
+    if(writeVault(srcVault_b,srcVault_size,destPath)){
+        free(srcPath);
+        free(destPath);
+        free(srcVault_b);
+        return 1;
+    }
+
+    free(srcPath);
+    free(destPath);
+    free(srcVault_b);
+    return 0;
+}
+
 int getAllVaultNameAndSize(char*** dest,size_t** sizes,size_t* numberOfSize){
     if(dest == NULL || sizes == NULL || numberOfSize == NULL){
         LOG_ERROR("Destination null (dest == NULL)");

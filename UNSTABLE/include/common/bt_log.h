@@ -12,4 +12,9 @@ void bt_logError(const char* file, int line, const char* func, const char* reaso
 // numberOfModif n'est utilisé que pour '-' (nombre d'entrées supprimées). Ne jamais y mettre de secret (pwd, app, id, note).
 void bt_logAction(char methode,char* vault,int numberOfModif);
 
+// Même fichier, pour les actions sur un vault entier. target : fichier JSON ou nouveau nom (ignoré pour 'x', NULL affiche '?').
+// methode : 'd' decrypt [>], 'e' encrypt (vault créé) [<], 'E' encrypt --replace (vault remplacé) [<],
+//           'x' remove [x], 'r' rename [~], 'c' copy [=]. Ne jamais y mettre de secret.
+void bt_logVaultAction(char methode,const char* vault,const char* target);
+
 #endif

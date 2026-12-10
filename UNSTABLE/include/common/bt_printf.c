@@ -1911,6 +1911,7 @@ int bt_printHelpGeneral(){
     printf_RGB(96,165,250,"  %-15s","encrypt");printf_RGB(148,163,184,"Create a vault from a json file");printf("\n");
     printf_RGB(96,165,250,"  %-15s","remove");printf_RGB(148,163,184,"Safe-erase a vault");printf("\n");
     printf_RGB(96,165,250,"  %-15s","rename");printf_RGB(148,163,184,"Rename a vault");printf("\n");
+    printf_RGB(96,165,250,"  %-15s","copy");printf_RGB(148,163,184,"Copy a vault");printf("\n");
     printf_RGB(148,163,184,"  Tools");printf("\n");
     printf_RGB(96,165,250,"  %-9s%-6s","generate","gen");printf_RGB(148,163,184,"Generate a password");printf("\n");
     printf_RGB(96,165,250,"  %-15s","--info / -i");printf_RGB(148,163,184,"Show the configuration");printf("\n");
@@ -2063,6 +2064,7 @@ int bt_printHelpVaults(){
     printf_RGB(96,165,250,"  %-47s","cshield encrypt <file.json> <name> [-e] [-r]");printf_RGB(148,163,184,"Create a vault from a json file");printf("\n");
     printf_RGB(96,165,250,"  %-47s","cshield remove <name>");printf_RGB(148,163,184,"Safe-erase a vault (asks the password)");printf("\n");
     printf_RGB(96,165,250,"  %-47s","cshield rename <old name> <new name>");printf_RGB(148,163,184,"Rename a vault");printf("\n");
+    printf_RGB(96,165,250,"  %-47s","cshield copy <name> <new name>");printf_RGB(148,163,184,"Copy a vault (same password)");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
     printf_RGB(148,163,184,"  Examples");printf("\n");
     printf_RGB(74,222,128,"  cshield init perso");printf("\n");
@@ -2073,6 +2075,7 @@ int bt_printHelpVaults(){
     printf_RGB(74,222,128,"  cshield encrypt perso.json perso -r -e");printf("\n");
     printf_RGB(74,222,128,"  cshield remove perso2");printf("\n");
     printf_RGB(74,222,128,"  cshield rename perso work");printf("\n");
+    printf_RGB(74,222,128,"  cshield copy work work_backup");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
     print_INF("Name: not empty, not starting with '.', no / \\ : * ? \" < > |");
     print_WRN("Master password lost = vault lost, NO RECOVERY POSSIBLE");
@@ -2081,5 +2084,6 @@ int bt_printHelpVaults(){
     print_INF("encrypt --replace (-r) overwrites an existing vault with the same name (after confirmation)");
     print_WRN("remove asks the master password, then overwrites and deletes the vault: NO RECOVERY POSSIBLE");
     print_INF("rename also updates default_vault if you rename your default vault");
+    print_INF("copy keeps the vault encrypted: the copy opens with the same master password");
     return 0;
 }
