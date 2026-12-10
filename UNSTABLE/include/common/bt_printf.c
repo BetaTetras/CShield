@@ -1656,7 +1656,7 @@ int bt_printInfo(){
         free(configPath);
         return 1;
     }
-    // vaultPath et actionLogPath pointent DANS conf : ne jamais les free (freeValue(conf) s'en charge)
+    // vaultPath, actionLogPath et default_vault pointent DANS conf : ne jamais les free (freeValue(conf) s'en charge)
     char* vaultPath = NULL;
     size_t indexVault = getIndexFromObjectWithKey(conf.value.object,"vaults_dir_path");
     if(indexVault == (size_t)-1){
@@ -1733,6 +1733,23 @@ int bt_printInfo(){
         return 1;
     }
     int logActionStatu = conf.value.object->listeOfPair[indexLogActionStatu].value.value.integer;
+    // On récupére le default vault
+    size_t indexDefaultVault = getIndexFromObjectWithKey(conf.value.object,"default_vault");
+    if(indexDefaultVault == (size_t)-1){
+        print_ERR("Config json altered (key 'default_vault' not found)");
+        freeValue(conf);
+        free(configPath);
+        free(errorLogPath);
+        return 1;
+    }
+    if(conf.value.object->listeOfPair[indexDefaultVault].value.type != JSON_STRING){
+        print_ERR("Config json altered (key 'default_vault' is not a string)");
+        freeValue(conf);
+        free(configPath);
+        free(errorLogPath);
+        return 1;
+    }
+    char* default_vault = conf.value.object->listeOfPair[indexDefaultVault].value.value.string;
     // On récupére le param de generation
     size_t indexGenerator = getIndexFromObjectWithKey(conf.value.object,"generator");
     if(indexGenerator == (size_t)-1){
@@ -1839,6 +1856,7 @@ int bt_printInfo(){
     printf("\n");
     printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",getVersionCShield());printf_RGB(148,163,184,"  First CLI build");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(96,165,250,"  %-14s","Default vault");printf_RGB(148,163,184,"%s",default_vault[0] != '\0' ? default_vault : "(none)");printf("\n");
     printf_RGB(96,165,250,"  %-14s","Config");printf_RGB(148,163,184,"%s",configPath);printf("\n");
     printf_RGB(96,165,250,"  %-14s","Vaults");printf_RGB(148,163,184,"%s",vaultPath);printf("\n");
     printf_RGB(96,165,250,"  %-14s","Error logs");printf_RGB(148,163,184,"%s",errorLogPath);printf("\n");
