@@ -67,14 +67,13 @@ typedef struct{
     const char* fieldConcerned;
 }CShieldIntegrityRes;
 
-// Paramètres de conf.json donnés en ligne de commande (rempli par fillUpConfFromARGV).
-// Paramètre non fourni : valeur actuelle de conf.json. Chaînes allouées : libérer avec freeConfStruct.
 typedef struct{
     char* default_vault;
     char* vaults_dir_path;
     int log_action;
     char* log_action_path;
     int pbkdf2_iterations;
+    int fancy;              // 1 : affichage en boîtes (bt_box*), 0 : affichage simple
     GenParameter gen;
 }CShieldConf;
 

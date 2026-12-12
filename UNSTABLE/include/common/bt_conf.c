@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <dirent.h>
 
 #ifdef _WIN32
     #include <windows.h>
@@ -19,6 +20,7 @@
 #include "bt_string.h"
 #include "bt_log.h"
 #include "bt_printf.h"
+#include "bt_memory.h"
 
 int getConfPath(char** dest){
     if(dest == NULL){
@@ -196,8 +198,8 @@ int getActionLoggerPath(char** dest){
         return 1;
     }
     char* path = NULL;
-    if(bt_strcpy(&path,conf.value.object->listeOfPair[indexPath].value.value.string)){
-        LOG_ERROR("Error while copying a string (bt_strcpy)");
+    if(unescapeString(&path,conf.value.object->listeOfPair[indexPath].value.value.string)){     // "C:\\x" dans le JSON -> C:\x
+        LOG_ERROR("Decoding of a string failed (unescapeString)");
         free(path);
         freeValue(conf);
         return 1;
@@ -336,25 +338,26 @@ static int readConfStruct(CShieldConf* conf){
     if(getDefaultVault(&conf->default_vault) || getVaultsPath(&conf->vaults_dir_path) ||
        getActionLoggerPath(&conf->log_action_path) || getGenParam(&conf->gen)){
         LOG_ERROR("Impossible to read the current values of conf.json");
-        freeConfStruct(conf);
+        bt_freeCShieldConf(conf);
         return 1;
     }
     conf->log_action = isActionLoggerActivated();
-    if(conf->log_action == -1){
-        freeConfStruct(conf);
+    conf->fancy = isFancyActivated();
+    if(conf->log_action == -1 || conf->fancy == -1){
+        bt_freeCShieldConf(conf);
         return 1;
     }
 
     JsonValue confJson;
     if(getConf(&confJson)){
-        freeConfStruct(conf);
+        bt_freeCShieldConf(conf);
         return 1;
     }
     size_t indexPbkdf2 = getIndexFromObjectWithKey(confJson.value.object,"pbkdf2_iterations");
     if(indexPbkdf2 == (size_t)-1 || confJson.value.object->listeOfPair[indexPbkdf2].value.type != JSON_NUMBER){
         LOG_ERROR("conf.json altered (no 'pbkdf2_iterations' key or not an integer)");
         freeValue(confJson);
-        freeConfStruct(conf);
+        bt_freeCShieldConf(conf);
         return 1;
     }
     conf->pbkdf2_iterations = confJson.value.object->listeOfPair[indexPbkdf2].value.value.integer;
@@ -362,29 +365,23 @@ static int readConfStruct(CShieldConf* conf){
     return 0;
 }
 
-void freeConfStruct(CShieldConf* conf){
-    if(conf == NULL){
-        return;
-    }
-    free(conf->default_vault);
-    free(conf->vaults_dir_path);
-    free(conf->log_action_path);
-    *conf = (CShieldConf){0};
-}
 
 // cshield <commande> --default_vault <name> --vaults_dir_path <path> --log_action <true|false> --log_action_path <path>
-//                    --pbkdf2_iterations <n> --length <n> --uppercase|--lowercase|--digits|--symbols <true|false>
+//                    --pbkdf2_iterations <n> --fancy <true|false>
+//                    --length <n> --uppercase|--lowercase|--digits|--symbols <true|false>
 // conf part des valeurs actuelles de conf.json : seuls les paramètres donnés les remplacent.
 // --default_vault "" : plus de vault par défaut. --pbkdf2_iterations : au moins PBKDF2_MIN_ITERATIONS.
+// Toutes les chaînes de conf sont en UTF-8, comme conf.json et argv (convertARGV).
 // Vérifie la syntaxe et que le générateur garde au moins un type de caractère. L'existence du vault, du dossier... est à l'appelant.
-// 0 si OK (libérer ensuite avec freeConfStruct), 1 paramètre invalide (WRN déjà affiché),
+// 0 si OK (libérer ensuite avec bt_freeCShieldConf), 1 paramètre invalide (WRN déjà affiché),
 // 2 erreur système (écrite dans error.log, afficher ERR_SYSTEM_MSG). Si 1 ou 2, conf est déjà libéré et remis à zéro.
-static int fillUpConfFromARGV(CShieldConf* conf,char* argv[],int argc){
+int fillUpConfFromARGV(CShieldConf* conf,char* argv[],int argc){
     int paramDefault = 0;
     int paramVaultPath = 0;
     int paramLogAction = 0;
     int paramLogActionPath = 0;
     int paramPbkdf2 = 0;
+    int paramFancy = 0;
     int length = 0;
     int uppercase = 0;
     int lowercase = 0;
@@ -450,6 +447,13 @@ static int fillUpConfFromARGV(CShieldConf* conf,char* argv[],int argc){
             }else{
                 conf->pbkdf2_iterations = number;
             }
+        }else if(bt_strcmp("--fancy",flag) == 0){
+            value = confFlagValue(argv,argc,&i,&paramFancy,0);
+            if(value == NULL || (number = confBoolValue(flag,value)) == -1){
+                ret = 1;
+            }else{
+                conf->fancy = number;
+            }
         }else if(bt_strcmp("--length",flag) == 0){
             value = confFlagValue(argv,argc,&i,&length,0);
             if(value == NULL || (number = confPositiveIntValue(flag,value)) == -1){
@@ -491,6 +495,14 @@ static int fillUpConfFromARGV(CShieldConf* conf,char* argv[],int argc){
         }
     }
 
+    // Sous Windows, '\\' devient '/' comme dans getCShieldDir : conf.json n'a qu'une seule écriture des chemins
+    #ifdef _WIN32
+        if(ret == 0){
+            bt_strrc(conf->vaults_dir_path,'\\','/');
+            bt_strrc(conf->log_action_path,'\\','/');
+        }
+    #endif
+
     // 3. Le générateur doit garder au moins un type de caractère (conf->gen contient déjà les valeurs combinées)
     if(ret == 0 && (uppercase || lowercase || digits || symbols) &&
        !conf->gen.uppercase && !conf->gen.lowercase && !conf->gen.digits && !conf->gen.symbols){
@@ -499,7 +511,7 @@ static int fillUpConfFromARGV(CShieldConf* conf,char* argv[],int argc){
     }
 
     if(ret){
-        freeConfStruct(conf);
+        bt_freeCShieldConf(conf);
     }
     return ret;
 }
@@ -571,7 +583,121 @@ int writeConf(const JsonValue* newConf){
     free(confPathTmp);
     free(confPath);
     return 0;
+}
 
+// Réécrit conf.json avec toutes les valeurs de newConf (chaînes non NULL) : 0 si OK, 1 sinon (raison dans error.log)
+int setUpNewConf(CShieldConf newConf){
+
+    JsonValue conf,gen;
+    JsonValue version_v,default_vault_v,vaults_dir_path_v,log_action_v,log_action_path_v,pbkdf2_iterations_v,fancy_v;
+    JsonValue length_v,uppercase_v,lowercase_v,digits_v,symbols_v;
+
+    // Tout part de JSON_NULL (freeValue ne fait rien dessus) : un seul bt_multiFreeValue à la fin, où que l'erreur arrive
+    JsonValue* allValues[] = {&conf,&gen,&version_v,&default_vault_v,&vaults_dir_path_v,&log_action_v,&log_action_path_v,
+                              &pbkdf2_iterations_v,&fancy_v,&length_v,&uppercase_v,&lowercase_v,&digits_v,&symbols_v};
+    for(size_t i=0;i<sizeof(allValues)/sizeof(allValues[0]);i++){
+        newJsonNull(allValues[i]);
+    }
+
+    int ret = 0;
+    if(newJsonObject(&conf) || newJsonObject(&gen)){
+        LOG_ERROR("Something happened while initializing a new Json Object (conf or gen)");
+        ret = 1;
+    }else if(newJsonDecimal(&version_v,VERSION_CSHIELD) ||
+             newJsonString(&default_vault_v,newConf.default_vault) ||
+             newJsonString(&vaults_dir_path_v,newConf.vaults_dir_path) ||
+             newJsonBool(&log_action_v,newConf.log_action) ||
+             newJsonString(&log_action_path_v,newConf.log_action_path) ||
+             newJsonNumber(&pbkdf2_iterations_v,newConf.pbkdf2_iterations) ||
+             newJsonBool(&fancy_v,newConf.fancy)){
+        LOG_ERROR("Something happened while initializing the values of the conf");
+        ret = 1;
+    }else if(newJsonNumber(&length_v,newConf.gen.lenght) ||
+             newJsonBool(&uppercase_v,newConf.gen.uppercase) ||
+             newJsonBool(&lowercase_v,newConf.gen.lowercase) ||
+             newJsonBool(&digits_v,newConf.gen.digits) ||
+             newJsonBool(&symbols_v,newConf.gen.symbols)){
+        LOG_ERROR("Something happened while initializing the values of the generator");
+        ret = 1;
+    }
+
+    // addToObject ajoute une COPIE : les valeurs d'origine sont libérées à la fin dans tous les cas
+    char reason[128];
+    char* tabOfKeyGen[] = {"length","uppercase","lowercase","digits","symbols"};
+    JsonValue* tabOfGen[] = {&length_v,&uppercase_v,&lowercase_v,&digits_v,&symbols_v};
+    for(size_t i=0;i<5 && ret == 0;i++){
+        if(addToObject(gen.value.object,tabOfKeyGen[i],*tabOfGen[i],i)){
+            snprintf(reason,sizeof(reason),"Something happened while adding the key '%s' to the object generator",tabOfKeyGen[i]);
+            LOG_ERROR(reason);
+            ret = 1;
+        }
+    }
+
+    char* tabOfValueKey[] = {"version","default_vault","vaults_dir_path","log_action","log_action_path","pbkdf2_iterations","fancy","generator"};
+    JsonValue* tabOfValue[] = {&version_v,&default_vault_v,&vaults_dir_path_v,&log_action_v,&log_action_path_v,&pbkdf2_iterations_v,&fancy_v,&gen};
+    for(size_t i=0;i<8 && ret == 0;i++){
+        if(addToObject(conf.value.object,tabOfValueKey[i],*tabOfValue[i],i)){
+            snprintf(reason,sizeof(reason),"Something happened while adding the key '%s' to the object conf",tabOfValueKey[i]);
+            LOG_ERROR(reason);
+            ret = 1;
+        }
+    }
+
+    if(ret == 0 && writeConf(&conf)){      // writeConf écrit lui-même la raison dans error.log
+        ret = 1;
+    }
+
+    bt_multiFreeValue(14,&conf,&gen,&version_v,&default_vault_v,&vaults_dir_path_v,&log_action_v,&log_action_path_v,
+                      &pbkdf2_iterations_v,&fancy_v,&length_v,&uppercase_v,&lowercase_v,&digits_v,&symbols_v);
+    return ret;
+}
+
+// path en UTF-8. Pas de LOG_ERROR : un chemin invalide est une erreur de l'utilisateur, à l'appelant de l'afficher
+int isValideFolder(const char* path){
+    if(path == NULL){
+        return 1;
+    }
+    // Sous Windows, opendir attend du Windows-1252
+    const char* pathOnDisk = path;
+    char* pathCp1252 = NULL;
+    #ifdef _WIN32
+        if(bt_utf8ToCp1252(&pathCp1252,path)){
+            free(pathCp1252);
+            return 1;
+        }
+        pathOnDisk = pathCp1252;
+    #endif
+    DIR* d = opendir(pathOnDisk);
+    free(pathCp1252);
+    if(d == NULL){
+        return 1;
+    }
+    closedir(d);
+    return 0;
+}
+
+// path en UTF-8. Ouvre en ajout comme le journal (bt_log.c) : crée le fichier s'il n'existe pas, ne l'efface jamais
+int isValideFile(const char* path){
+    if(path == NULL){
+        return 1;
+    }
+    // Sous Windows, fopen attend du Windows-1252
+    const char* pathOnDisk = path;
+    char* pathCp1252 = NULL;
+    #ifdef _WIN32
+        if(bt_utf8ToCp1252(&pathCp1252,path)){
+            free(pathCp1252);
+            return 1;
+        }
+        pathOnDisk = pathCp1252;
+    #endif
+    FILE* f = fopen(pathOnDisk,"a");
+    free(pathCp1252);
+    if(f == NULL){
+        return 1;
+    }
+    fclose(f);
+    return 0;
 }
 
 int getDefaultVault(char** dest){
@@ -693,8 +819,8 @@ int getVaultsPath(char** dest){
         return 1;
     }
     char* path = NULL;
-    if(bt_strcpy(&path,conf.value.object->listeOfPair[indexPath].value.value.string)){
-        LOG_ERROR("Error while copying a string (bt_strcpy)");
+    if(unescapeString(&path,conf.value.object->listeOfPair[indexPath].value.value.string)){     // "C:\\x" dans le JSON -> C:\x
+        LOG_ERROR("Decoding of a string failed (unescapeString)");
         free(path);
         freeValue(conf);
         return 1;
@@ -734,4 +860,67 @@ int isActionLoggerActivated(void){
     int activated = conf.value.object->listeOfPair[indexActionLoggerState].value.value.integer;
     freeValue(conf);
     return activated;
+}
+
+int isValidePaht(const char* path){
+    if(path == NULL){
+        LOG_ERROR("Corrupted pointer (path == NULL)");
+        return 1;
+    }
+
+    if(path[0] == '\0'){
+        return 3;
+    }
+
+    #ifdef _WIN32
+        if(bt_strlen(path) >= MAX_PATH){
+            // path too big
+            return 2;
+        }
+        if(!((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) ||
+           path[1] != ':' || (path[2] != '/' && path[2] != '\\')){
+            // not a full path
+            return 4;
+        }
+
+        if(bt_strpbrk(path + 2,":*?\"<>|") != -1){
+            // invalide path
+            return 5;
+        }
+    
+    #else
+        if(path[0] != '/'){
+            return 4;
+        }
+    #endif
+    return 0;
+}
+
+int isFancyActivated(void){
+    JsonValue conf;
+    if(getConf(&conf)){
+        LOG_ERROR("Impossible to fetch the conf (getConf)");
+        return -1;
+    }
+    if(conf.type != JSON_OBJECT){
+        LOG_ERROR("conf.json invalid (root is not an object)");
+        freeValue(conf);
+        return -1;
+    }
+
+    size_t indexFancy = getIndexFromObjectWithKey(conf.value.object,"fancy");
+    if(indexFancy == (size_t)-1){
+        LOG_ERROR("conf.json altered (no 'fancy' key)");
+        freeValue(conf);
+        return -1;
+    }
+    if(conf.value.object->listeOfPair[indexFancy].value.type != JSON_BOOL){
+        LOG_ERROR("conf.json invalid ('fancy' is not a boolean)");
+        freeValue(conf);
+        return -1;
+    }
+
+    int fancy = conf.value.object->listeOfPair[indexFancy].value.value.integer;
+    freeValue(conf);
+    return fancy;
 }

@@ -12,5 +12,6 @@ void bt_multiFree(size_t numberToFree,...);
 void bt_multiFreeValue(size_t numberToFree,...);
 void bt_freeCShieldEntry(CShieldEntry *entry);
 void bt_freeCShieldAppInfo(CShieldAppInfo* info);
+void bt_freeCShieldConf(CShieldConf* conf);
 
 #endif

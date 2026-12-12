@@ -11,7 +11,10 @@
 // Ne remplace jamais un vault existant. Renvoie 0 si créé, 1 en cas d'erreur interne,
 // 2 si le nom est invalide (vide, commence par '.', contient / \ : * ? " < > |), 3 si ce vault existe déjà.
 int initNewBlankVault(char* nomVault);
-int vaultAreadyCreated(const char* selectedName);
+// Cherche le vault selectedName (sans .cshield) dans le dossier path (NULL = vaults_dir_path de conf.json), tous deux en UTF-8.
+// 1 s'il existe, 0 sinon, -1 erreur (dossier inaccessible ou erreur système, écrite dans error.log).
+int vaultAreadyCreated(const char* selectedName,const char* path);
+// vaultName en UTF-8. destPath est prêt pour fopen : en Windows-1252 sous Windows (bt_cp1252ToUtf8 avant de l'afficher).
 int getVaultPathFromName(char** destPath,const char* vaultName);
 int parseVaultName(char** dest,const char* src);
 int readVault(uint8_t** dest,size_t* size,const char* path);

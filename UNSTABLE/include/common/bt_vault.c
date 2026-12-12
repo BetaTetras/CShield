@@ -40,19 +40,45 @@ int isFileOpenable(char* path){
     return 1;
 }
 
-int vaultAreadyCreated(const char* selectedName){
-    char* vaultsPath = NULL;
-    if(getVaultsPath(&vaultsPath)){
-        LOG_ERROR("Error while getting the vaults path (getVaultsPath)");
+int vaultAreadyCreated(const char* selectedName,const char* path){
+    if(selectedName == NULL){
+        LOG_ERROR("Corrupted pointer (selectedName == NULL)");
         return -1;
     }
 
-    DIR *d = opendir(vaultsPath);
+    // path NULL : dossier des vaults de conf.json
+    char* vaultsPath = NULL;
+    if(path == NULL){
+        if(getVaultsPath(&vaultsPath)){
+            LOG_ERROR("Error while getting the vaults path (getVaultsPath)");
+            return -1;
+        }
+        path = vaultsPath;
+    }
+
+    // path est en UTF-8 (argv ou conf.json) ; sous Windows, opendir attend du Windows-1252
+    const char* pathOnDisk = path;
+    char* pathCp1252 = NULL;
+    #ifdef _WIN32
+        if(bt_utf8ToCp1252(&pathCp1252,path)){
+            LOG_ERROR("Vaults path not convertible to Windows-1252 (bt_utf8ToCp1252)");
+            free(pathCp1252);
+            free(vaultsPath);
+            return -1;
+        }
+        pathOnDisk = pathCp1252;
+    #endif
+
+    DIR *d = opendir(pathOnDisk);
+    free(pathCp1252);
     if(d == NULL){
+        char reason[512];
+        snprintf(reason,sizeof(reason),"Impossible to open the vaults directory '%s' (opendir)",path);
+        LOG_ERROR(reason);
         free(vaultsPath);
-        LOG_ERROR("Impossible to open the vaults directory (opendir)");
         return -1;
     }
+    free(vaultsPath);       // path n'est plus utilisé après opendir
     struct dirent *e;
     int state = 0;
 
@@ -71,21 +97,18 @@ int vaultAreadyCreated(const char* selectedName){
             if(bt_cp1252ToUtf8(&parsedName,parsedName)){
                 free(parsedName);
                 closedir(d);
-                free(vaultsPath);
                 return -1;
             }
         #endif
         if(bt_strcmp(selectedName,parsedName) == 0){
             free(parsedName);
             closedir(d);
-            free(vaultsPath);
             return 1;
         }
         free(parsedName);
     }
 
     closedir(d);
-    free(vaultsPath);
 
     return 0;
 }
@@ -124,44 +147,36 @@ int getVaultPathFromName(char** destPath,const char* vaultName){
         return 1;
     }
 
-    // vaultName est en UTF-8 ; sous Windows, les noms de fichier sont en Windows-1252
-    char* nameOnDisk = NULL;
-    #ifdef _WIN32
-        if(bt_utf8ToCp1252(&nameOnDisk,vaultName)){
-            LOG_ERROR("Vault name not convertible to Windows-1252 (bt_utf8ToCp1252)");
-            return 1;
-        }
-    #else
-        if(bt_strcpy(&nameOnDisk,vaultName)){
-            LOG_ERROR("Error while copying a string (bt_strcpy)");
-            return 1;
-        }
-    #endif
-
     char* vaultsPath = NULL;
     if(getVaultsPath(&vaultsPath)){
         LOG_ERROR("Error while getting the vaults path");
-        free(nameOnDisk);
         return 1;
     }
     size_t vaultsPath_size = bt_strlen(vaultsPath);
-    size_t final_size = vaultsPath_size + bt_strlen(nameOnDisk) + sizeof("/.cshield"); // sizeof inclut le '\0'
+    size_t final_size = vaultsPath_size + bt_strlen(vaultName) + sizeof("/.cshield"); // sizeof inclut le '\0'
     char* ThaoLin = realloc(vaultsPath,final_size);
     if(ThaoLin == NULL){
         free(vaultsPath);
-        free(nameOnDisk);
         LOG_ERROR("Error while allocating memory");
         return 1;
     }
     vaultsPath = ThaoLin;
 
-    int state = snprintf(vaultsPath + vaultsPath_size,final_size - vaultsPath_size,"/%s.cshield",nameOnDisk);
-    free(nameOnDisk);
+    int state = snprintf(vaultsPath + vaultsPath_size,final_size - vaultsPath_size,"/%s.cshield",vaultName);
     if(state < 0 || (size_t) state >= final_size - vaultsPath_size){
         free(vaultsPath);
         LOG_ERROR("Path truncated    ");
         return 1;
     }
+
+    // Dossier et nom sont en UTF-8 ; sous Windows, les fichiers s'ouvrent avec un chemin en Windows-1252
+    #ifdef _WIN32
+        if(bt_utf8ToCp1252(&vaultsPath,vaultsPath)){
+            LOG_ERROR("Vault path not convertible to Windows-1252 (bt_utf8ToCp1252)");
+            free(vaultsPath);
+            return 1;
+        }
+    #endif
 
     free(*destPath);
     *destPath = vaultsPath; 
@@ -399,6 +414,14 @@ int getAllVaultNameAndSize(char*** dest,size_t** sizes,size_t* numberOfSize){
     if(state){
         return 1;
     }
+    // Chemin en UTF-8 ; sous Windows, opendir attend du Windows-1252
+    #ifdef _WIN32
+        if(bt_utf8ToCp1252(&vaultsPath,vaultsPath)){
+            LOG_ERROR("Vaults path not convertible to Windows-1252 (bt_utf8ToCp1252)");
+            free(vaultsPath);
+            return 1;
+        }
+    #endif
 
     DIR *d = opendir(vaultsPath);
     if(d == NULL){
@@ -539,7 +562,7 @@ int initNewBlankVault(char* nomVault){
     if(nomVault[0] == '\0' || nomVault[0] == '.' || bt_strpbrk(nomVault,"/\\:*?\"<>|") != -1){
         return 2;
     }
-    if(vaultAreadyCreated(nomVault) == 1){
+    if(vaultAreadyCreated(nomVault,NULL) == 1){
         return 3;
     }
     int state;

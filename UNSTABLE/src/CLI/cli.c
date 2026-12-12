@@ -15,6 +15,7 @@
 #include "../../include/common/bt_log.h"
 #include "../../include/common/bt_utils.h"
 #include "../../include/common/bt_printf.h"
+#include "../../include/common/bt_conf.h"
 
 
 #define ERR_SYSTEM_MSG "System error, reason is inside 'log/error.log' (CShield folder)"
@@ -68,7 +69,7 @@ int main(int argc, char *argv[]) {
              isOneOfThemEqual(argv[1],3,"--help","-h","-H") ||
              isOneOfThemEqual(argv[1],3,"--version","-v","-V")){
         m = inf;
-    }else if(isOneOfThemEqual(argv[1],8,"init","vaults","password","decrypt","encrypt","remove","rename","copy")){
+    }else if(isOneOfThemEqual(argv[1],9,"init","vaults","password","decrypt","encrypt","remove","rename","copy","config")){
         m = mng;
     }else{
         print_WRN("Unknown command '%s'",argv[1]);
@@ -116,6 +117,9 @@ int main(int argc, char *argv[]) {
         }
         JsonValue conf;
         if(getConf(&conf)){
+            #ifdef _WIN32
+                bt_cp1252ToUtf8(&confPath,confPath);    // pour l'affichage (en cas d'échec, confPath reste tel quel)
+            #endif
             print_ERR("Invalid config : %s",confPath);
             free(confPath);
             return 1;
@@ -1376,7 +1380,7 @@ int main(int argc, char *argv[]) {
                 print_ERR(ERR_SYSTEM_MSG);
                 return 1;
             }
-            if(vaultAreadyCreated(argv[2]) == -1){
+            if(vaultAreadyCreated(argv[2],NULL) == -1){
                 print_WRN("Vaults folder not accessible, check 'vaults_dir_path' in conf.json");
                 free(pathNewVault);
                 return 1;
@@ -1526,7 +1530,7 @@ int main(int argc, char *argv[]) {
             }
 
             // 2. On vérifie que le vault existe bien
-            state = vaultAreadyCreated(vaultName);
+            state = vaultAreadyCreated(vaultName,NULL);
             if(state == -1){
                 print_ERR(ERR_SYSTEM_MSG);
                 free(vaultName);
@@ -1744,7 +1748,7 @@ int main(int argc, char *argv[]) {
                 print_ERR(ERR_SYSTEM_MSG);
                 return 1;
             }
-            state = vaultAreadyCreated(vaultName);
+            state = vaultAreadyCreated(vaultName,NULL);
             if(state == -1){
                 print_ERR(ERR_SYSTEM_MSG);
                 free(vaultName);
@@ -1938,7 +1942,7 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
 
-            int alreadyExisting = vaultAreadyCreated(argv[3]);
+            int alreadyExisting = vaultAreadyCreated(argv[3],NULL);
             if(alreadyExisting == -1){
                 print_ERR(ERR_SYSTEM_MSG);
                 return 1;
@@ -2185,7 +2189,7 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
 
-            state = vaultAreadyCreated(argv[2]);
+            state = vaultAreadyCreated(argv[2],NULL);
             if(state == -1){
                 print_ERR(ERR_SYSTEM_MSG);
                 return 1;
@@ -2313,7 +2317,7 @@ int main(int argc, char *argv[]) {
                         free(vaultPath);
                         return 1;
                     }
-                    state = vaultAreadyCreated(newDefaultVault);
+                    state = vaultAreadyCreated(newDefaultVault,NULL);
                     if(state == -1){
                         print_ERR(ERR_SYSTEM_MSG);
                         free(newDefaultVault);
@@ -2370,7 +2374,7 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
 
-            state = vaultAreadyCreated(argv[2]);
+            state = vaultAreadyCreated(argv[2],NULL);
             if(state == -1){
                 print_ERR(ERR_SYSTEM_MSG);
                 return 1;
@@ -2379,7 +2383,7 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
 
-            state = vaultAreadyCreated(argv[3]);
+            state = vaultAreadyCreated(argv[3],NULL);
             if(state == -1){
                 print_ERR(ERR_SYSTEM_MSG);
                 return 1;
@@ -2431,7 +2435,7 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
 
-            state = vaultAreadyCreated(argv[2]);
+            state = vaultAreadyCreated(argv[2],NULL);
             if(state == -1){
                 print_ERR(ERR_SYSTEM_MSG);
                 return 1;
@@ -2440,7 +2444,7 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
 
-            state = vaultAreadyCreated(argv[3]);
+            state = vaultAreadyCreated(argv[3],NULL);
             if(state == -1){
                 print_ERR(ERR_SYSTEM_MSG);
                 return 1;
@@ -2457,6 +2461,106 @@ int main(int argc, char *argv[]) {
 
             bt_logVaultAction('c',argv[2],argv[3]);
             print_SUC("The vault '%s' has been successfully copied to '%s'",argv[2],argv[3]);
+        }else if(bt_strcmp(argv[1],"config") == 0){
+            CShieldConf conf;
+            state = fillUpConfFromARGV(&conf,argv,argc);
+            if(state == 2){
+                print_ERR(ERR_SYSTEM_MSG);
+                return 1;
+            }else if(state){
+                return 1;
+            }
+
+            // Forme des deux chemins avant de regarder le disque (un chemin relatif changerait selon le dossier courant)
+            const char* pathsToCheck[] = {conf.vaults_dir_path,conf.log_action_path};
+            for(size_t i=0;i<2;i++){
+                state = isValidePaht(pathsToCheck[i]);
+                if(state == 1){
+                    print_ERR(ERR_SYSTEM_MSG);
+                }else if(state == 2){
+                    print_WRN("'%s' is too long",pathsToCheck[i]);
+                }else if(state == 3){
+                    print_WRN("A path cannot be empty");
+                }else if(state == 4){
+                    #ifdef _WIN32
+                        print_WRN("'%s' must be an absolute path (ex: C:/CShield/vaults)",pathsToCheck[i]);
+                    #else
+                        print_WRN("'%s' must be an absolute path (ex: /home/user/CShield/vaults)",pathsToCheck[i]);
+                    #endif
+                }else if(state == 5){
+                    print_WRN("'%s' contains a forbidden character (* ? \" < > | or ':' after the drive letter)",pathsToCheck[i]);
+                }
+                if(state){
+                    bt_freeCShieldConf(&conf);
+                    return 1;
+                }
+            }
+
+            // Le dossier d'abord : le vault par défaut est cherché dans le NOUVEAU dossier des vaults
+            if(isValideFolder(conf.vaults_dir_path)){
+                print_WRN("Folder '%s' is not accessible right now",conf.vaults_dir_path);
+                bt_freeCShieldConf(&conf);
+                return 1;
+            }
+
+            // Paramètres donnés : fillUpConfFromARGV a validé argv, chaque flag est suivi de sa valeur (donc un flag tous les 2)
+            int defaultVaultGiven = 0;
+            int vaultsPathGiven = 0;
+            for(int i=2;i<argc;i+=2){
+                if(bt_strcmp(argv[i],"--default_vault") == 0){
+                    defaultVaultGiven = 1;
+                }else if(bt_strcmp(argv[i],"--vaults_dir_path") == 0){
+                    vaultsPathGiven = 1;
+                }
+            }
+
+            // Vault par défaut absent : refusé s'il vient d'être donné, sinon simple avertissement après l'enregistrement
+            int defaultVaultMissing = 0;
+            if(conf.default_vault[0] != '\0'){
+                state = vaultAreadyCreated(conf.default_vault,conf.vaults_dir_path);
+                if(state == -1){
+                    print_ERR(ERR_SYSTEM_MSG);
+                    bt_freeCShieldConf(&conf);
+                    return 1;
+                }else if(state == 0 && defaultVaultGiven){
+                    print_WRN("No vault named '%s' in '%s'",conf.default_vault,conf.vaults_dir_path);
+                    bt_freeCShieldConf(&conf);
+                    return 1;
+                }else if(state == 0){
+                    defaultVaultMissing = 1;
+                }
+            }
+
+            if(isValideFile(conf.log_action_path)){
+                print_WRN("File '%s' cannot be opened for writing, check that its folder exists",conf.log_action_path);
+                bt_freeCShieldConf(&conf);
+                return 1;
+            }
+
+            // Ancien dossier des vaults, lu avant que conf.json soit réécrit
+            char* oldVaultsPath = NULL;
+            if(getVaultsPath(&oldVaultsPath)){
+                print_ERR(ERR_SYSTEM_MSG);
+                bt_freeCShieldConf(&conf);
+                return 1;
+            }
+
+            if(setUpNewConf(conf)){
+                print_ERR(ERR_SYSTEM_MSG);
+                free(oldVaultsPath);
+                bt_freeCShieldConf(&conf);
+                return 1;
+            }
+            print_SUC("The new configuration has been successfully saved");
+
+            if(vaultsPathGiven && bt_strcmp(oldVaultsPath,conf.vaults_dir_path) != 0){
+                print_WRN("Vaults are not moved automatically, those in '%s' must be moved by hand to '%s'",oldVaultsPath,conf.vaults_dir_path);
+            }
+            if(defaultVaultMissing){
+                print_WRN("Your default vault '%s' is not in '%s', change it with 'cshield config --default_vault <name>'",conf.default_vault,conf.vaults_dir_path);
+            }
+            free(oldVaultsPath);
+            bt_freeCShieldConf(&conf);
         }
         break;
     }
@@ -2641,7 +2745,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
                 return 1;
             }
             paramVAULT = 1;
-            state = vaultAreadyCreated(argv[i+1]);
+            state = vaultAreadyCreated(argv[i+1],NULL);
             if(state == 0){
                 print_WRN("Vault '%s' does not exist",argv[i+1]);
                 bt_deepFree(numOfTags, (void**)tags); 
@@ -3225,7 +3329,7 @@ static int fillUpEntryFromARGV(CShieldParams* e,char* argv[],int argc,methode m)
             free(e->vault);
             return 1;
         }
-        state = vaultAreadyCreated(buffer_vault);
+        state = vaultAreadyCreated(buffer_vault,NULL);
         if(state == -1){
             print_ERR(ERR_SYSTEM_MSG);
             bt_deepFree(e->nbOfTags,(void**)tags);
@@ -3449,6 +3553,14 @@ static int verifyAndCreatingFolder(char** finalPath,char* base,char* nameOfFolde
         free(folder);
         return 1;
     }
+    // Le dossier de l'exe est en Windows-1252 : UTF-8 pour l'affichage et pour conf.json (seul format lu par CSON)
+    #ifdef _WIN32
+        if(bt_cp1252ToUtf8(&folder,folder)){
+            LOG_ERROR("Conversion of a path to UTF-8 failed (bt_cp1252ToUtf8)");
+            free(folder);
+            return 1;
+        }
+    #endif
     if(etat == 0){
         print_SUC("Folder '%s' created",folder);
     }
@@ -3489,7 +3601,7 @@ static int setUp(){
     }
     free(dir);
 
-    char conf_json[217] = "{\"version\":0.1,\"default_vault\":\"\",\"vaults_dir_path\":\"\",\"log_action\":false,\"log_action_path\":\"\",\"pbkdf2_iterations\":600000,\"generator\":{\"length\":20,\"uppercase\":true,\"lowercase\":true,\"digits\":true,\"symbols\":true}}\0";
+    char conf_json[] = "{\"version\":0.1,\"default_vault\":\"\",\"vaults_dir_path\":\"\",\"log_action\":false,\"log_action_path\":\"\",\"pbkdf2_iterations\":600000,\"fancy\":true,\"generator\":{\"length\":20,\"uppercase\":true,\"lowercase\":true,\"digits\":true,\"symbols\":true}}";   // tableau (initCson écrit dedans), taille calculée par le compilateur
     JsonValue conf_v = initCson(conf_json);
     if(conf_v.type == JSON_ERROR){
         LOG_ERROR("Something went wrong during the initialisation of a JsonValue");
@@ -3536,6 +3648,9 @@ static int setUp(){
         freeValue(conf_v);
         return 1;
     }
+    #ifdef _WIN32
+        bt_cp1252ToUtf8(&path_confJson,path_confJson);  // le fichier est déjà ouvert : seulement pour l'affichage
+    #endif
     print_SUC("JSON config (%s) successfully created",path_confJson);
 
     fclose(conf_f);

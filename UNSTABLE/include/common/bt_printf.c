@@ -1640,12 +1640,18 @@ int bt_printInfo(){
         return 1;
     }
     if(isFileOpenable(configPath) == 0){
+        #ifdef _WIN32
+            bt_cp1252ToUtf8(&configPath,configPath);    // pour l'affichage (en cas d'échec, configPath reste tel quel)
+        #endif
         print_ERR("No config json found in %s",configPath);
         free(configPath);
         return 1;
     }
     // On récupére le JSON
     JsonValue conf = initCsonFromFile(configPath);
+    #ifdef _WIN32
+        bt_cp1252ToUtf8(&configPath,configPath);        // conf.json est lu : configPath ne sert plus qu'à l'affichage
+    #endif
     if(conf.type == JSON_ERROR){
         print_ERR("No config json found in %s - CSON error",configPath);
         free(configPath);
@@ -1681,6 +1687,9 @@ int bt_printInfo(){
         free(configPath);
         return 1;
     }
+    #ifdef _WIN32
+        bt_cp1252ToUtf8(&errorLogPath,errorLogPath);    // pour l'affichage
+    #endif
     // On récupére le path des log d'action
     char* actionLogPath = NULL;
     size_t indexActionLog = getIndexFromObjectWithKey(conf.value.object,"log_action_path");
@@ -1733,6 +1742,23 @@ int bt_printInfo(){
         return 1;
     }
     int logActionStatu = conf.value.object->listeOfPair[indexLogActionStatu].value.value.integer;
+    // On récupére le mode d'affichage (fancy)
+    size_t indexFancy = getIndexFromObjectWithKey(conf.value.object,"fancy");
+    if(indexFancy == (size_t)-1){
+        print_ERR("Config json altered (key 'fancy' not found)");
+        freeValue(conf);
+        free(configPath);
+        free(errorLogPath);
+        return 1;
+    }
+    if(conf.value.object->listeOfPair[indexFancy].value.type != JSON_BOOL){
+        print_ERR("Config json altered (key 'fancy' is not a boolean)");
+        freeValue(conf);
+        free(configPath);
+        free(errorLogPath);
+        return 1;
+    }
+    int fancy = conf.value.object->listeOfPair[indexFancy].value.value.integer;
     // On récupére le default vault
     size_t indexDefaultVault = getIndexFromObjectWithKey(conf.value.object,"default_vault");
     if(indexDefaultVault == (size_t)-1){
@@ -1863,6 +1889,7 @@ int bt_printInfo(){
     printf_RGB(96,165,250,"  %-14s","Action logs");printf_RGB(148,163,184,"%s",actionLogPath);printf("   ");if(logActionStatu){printf_RGB(74,222,128,"✓");}else{printf_RGB(248,113,113,"✗");}printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
     printf_RGB(96,165,250,"  %-14s","PBKDF2");printf_RGB(148,163,184,"%d iterations",PBKDF2_iteration);printf("\n");
+    printf_RGB(96,165,250,"  %-14s","Display");printf_RGB(148,163,184,"%s",fancy ? "fancy (boxes)" : "simple");printf("\n");
     printf_RGB(96,165,250,"  %-14s","Length");printf_RGB(148,163,184,"%d characters",length);printf("\n");
     printf_RGB(96,165,250,"  %-14s","Characters");
     printf_RGB(148,163,184,"A-Z ");if(uppercase){printf_RGB(74,222,128,"✓");}else{printf_RGB(248,113,113,"✗");}printf("   ");

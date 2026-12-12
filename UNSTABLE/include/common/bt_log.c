@@ -63,6 +63,14 @@ static FILE* openActionLog(char time_str[32]){
         LOG_ERROR("Something went wrong while fetching the path of the action logger");
         return NULL;
     }
+    // Chemin en UTF-8 ; sous Windows, fopen attend du Windows-1252
+    #ifdef _WIN32
+        if(bt_utf8ToCp1252(&logActionPath,logActionPath)){
+            LOG_ERROR("Path of the action logger not convertible to Windows-1252 (bt_utf8ToCp1252)");
+            free(logActionPath);
+            return NULL;
+        }
+    #endif
     FILE* log_f = fopen(logActionPath, "a");
     free(logActionPath);
     if(log_f == NULL){

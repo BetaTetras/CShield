@@ -56,6 +56,14 @@ void bt_freeCShieldAppInfo(CShieldAppInfo* info){
     *info = (CShieldAppInfo){0};
 }
 
+void bt_freeCShieldConf(CShieldConf* conf){
+    if(conf == NULL){
+        return;
+    }
+    bt_multiFree(3,conf->default_vault,conf->log_action_path,conf->vaults_dir_path);
+    *conf = (CShieldConf){0};
+}
+
 void nukeString(char* str,size_t size){
     volatile char* p = str;
     for(size_t i=0;i<size;i++){
