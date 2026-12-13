@@ -621,6 +621,10 @@ int setUpNewConf(CShieldConf newConf){
         ret = 1;
     }
 
+    if(pbkdf2_iterations_v.value.integer < 100000){
+        pbkdf2_iterations_v.value.integer = 600000;
+    }
+
     // addToObject ajoute une COPIE : les valeurs d'origine sont libérées à la fin dans tous les cas
     char reason[128];
     char* tabOfKeyGen[] = {"length","uppercase","lowercase","digits","symbols"};
@@ -728,6 +732,44 @@ int getDefaultVault(char** dest){
     }
     
     freeValue(conf);
+    return 0;
+}
+
+int getPBKDF2Tours(int* dest){
+    if(dest == NULL){
+        LOG_ERROR("Corrupted pointer (dest == NULL)");
+        return 1;
+    }
+    JsonValue conf;
+    if(getConf(&conf)){
+        return 1;
+    }
+    size_t indexPbkdf2_iterations = getIndexFromObjectWithKey(conf.value.object,"pbkdf2_iterations");
+    if(indexPbkdf2_iterations == (size_t)-1){
+        LOG_ERROR("conf.json altered (no 'pbkdf2_iterations' key)");
+        freeValue(conf);
+        return 1;
+    }
+    JsonValue* target = &conf.value.object->listeOfPair[indexPbkdf2_iterations].value;
+    if(target->type != JSON_NUMBER){
+        LOG_ERROR("conf.json altered ('pbkdf2_iterations' is not a number)");
+        freeValue(conf);
+        return 1;
+    }
+    long long int tour = target->value.integer;
+
+    freeValue(conf);
+    if(tour < 100000){
+        *dest = 0;
+        return 2;
+    }else if(tour > 2147483647){
+        *dest = 0;
+        return 3;
+    }else{
+        *dest = (int)tour;
+    }
+
+
     return 0;
 }
 

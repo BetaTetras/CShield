@@ -78,6 +78,8 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
+    int tourPBKDF2 = 0;
+
     // 'cshield <commande> --help' : aide de la commande, avant la conf et sans demander de mot de passe.
     // Seulement '--help' : dans une commande, '-h' veut dire '--history'.
     if(m != inf){
@@ -93,6 +95,8 @@ int main(int argc, char *argv[]) {
                     bt_printHelpShw();
                 }else if(m == gen){
                     bt_printHelpGen();
+                }else if(bt_strcmp(argv[1],"config") == 0){
+                    bt_printHelpConfig();
                 }else{
                     bt_printHelpVaults();   // init, vaults, password, decrypt, encrypt, remove, rename, copy
                 }
@@ -126,6 +130,17 @@ int main(int argc, char *argv[]) {
         }
         freeValue(conf);
         free(confPath);
+
+        state = getPBKDF2Tours(&tourPBKDF2);
+        if(state == 1){
+            print_ERR("Cannot read 'pbkdf2_iterations' from conf.json");
+            print_ERR(ERR_SYSTEM_MSG);
+            return 1;
+        }else if(state == 2){
+            print_WRN("'pbkdf2_iterations' is too low in conf.json (minimum 100000), using 600000 instead");
+        }else if(state == 3){
+            print_WRN("'pbkdf2_iterations' is too high in conf.json (maximum 2147483647), using 600000 instead");
+        }
     }
 
     switch (m){
@@ -422,7 +437,7 @@ int main(int argc, char *argv[]) {
 
         free(b_encryptedVault);
         b_encryptedVault = NULL;
-        state = AES_GCM_Encrypt(&b_encryptedVault,&size_encryptedVault,b_decryptedVault,size_decryptedVault,vaultPWD);
+        state = AES_GCM_Encrypt(&b_encryptedVault,&size_encryptedVault,b_decryptedVault,size_decryptedVault,vaultPWD,tourPBKDF2);
         if(AES_GCM_Encrypt_returnCodeHandler(state)){
             uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
             nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -643,7 +658,7 @@ int main(int argc, char *argv[]) {
         // 7. On ré-encrypte
         free(b_encryptedVault);
         b_encryptedVault = NULL;
-        state = AES_GCM_Encrypt(&b_encryptedVault,&size_encryptedVault,b_decryptedVault,size_decryptedVault,vaultPWD);
+        state = AES_GCM_Encrypt(&b_encryptedVault,&size_encryptedVault,b_decryptedVault,size_decryptedVault,vaultPWD,tourPBKDF2);
         if(AES_GCM_Encrypt_returnCodeHandler(state)){
             uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
             nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -936,7 +951,7 @@ int main(int argc, char *argv[]) {
 
         free(b_encryptedVault);
         b_encryptedVault = NULL;
-        state = AES_GCM_Encrypt(&b_encryptedVault,&size_encryptedVault,b_decryptedVault,size_decryptedVault,vaultPWD);
+        state = AES_GCM_Encrypt(&b_encryptedVault,&size_encryptedVault,b_decryptedVault,size_decryptedVault,vaultPWD,tourPBKDF2);
         if(AES_GCM_Encrypt_returnCodeHandler(state)){
             uint8_tToZero(b_decryptedVault,size_decryptedVault + 1);
             nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -1462,7 +1477,7 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
 
-            state = AES_GCM_Encrypt_File(pathNewVault,vaultPWD);
+            state = AES_GCM_Encrypt_File(pathNewVault,vaultPWD,tourPBKDF2);
             if(AES_GCM_Encrypt_returnCodeHandler(state)){
                 remove(pathNewVault);
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
@@ -1698,7 +1713,7 @@ int main(int argc, char *argv[]) {
             uint8_tToZero(vault_Encrypted_b,vault_Encrypted_b_size);
             free(vault_Encrypted_b);
             vault_Encrypted_b = NULL;
-            state = AES_GCM_Encrypt(&vault_Encrypted_b,&vault_Encrypted_b_size,vault_Decrypted_b,vault_Decrypted_b_size,vaultPWD);
+            state = AES_GCM_Encrypt(&vault_Encrypted_b,&vault_Encrypted_b_size,vault_Decrypted_b,vault_Decrypted_b_size,vaultPWD,tourPBKDF2);
             if(AES_GCM_Encrypt_returnCodeHandler(state)){
                 uint8_tToZero(vault_Encrypted_b,vault_Encrypted_b_size);
                 free(vault_Encrypted_b);
@@ -2119,7 +2134,7 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
 
-            state = AES_GCM_Encrypt(&vault_Encrypted_b,&vault_Encrypted_b_size,vault_Decrypted_b,vault_Decrypted_b_size,vaultPWD);
+            state = AES_GCM_Encrypt(&vault_Encrypted_b,&vault_Encrypted_b_size,vault_Decrypted_b,vault_Decrypted_b_size,vaultPWD,tourPBKDF2);
             nukeString(vaultPWD,bt_strlen(vaultPWD));
             free(vaultPWD);
             uint8_tToZero(vault_Decrypted_b,vault_Decrypted_b_size);

@@ -1941,6 +1941,7 @@ int bt_printHelpGeneral(){
     printf_RGB(96,165,250,"  %-15s","copy");printf_RGB(148,163,184,"Copy a vault");printf("\n");
     printf_RGB(148,163,184,"  Tools");printf("\n");
     printf_RGB(96,165,250,"  %-9s%-6s","generate","gen");printf_RGB(148,163,184,"Generate a password");printf("\n");
+    printf_RGB(96,165,250,"  %-15s","config");printf_RGB(148,163,184,"Change the configuration");printf("\n");
     printf_RGB(96,165,250,"  %-15s","--info / -i");printf_RGB(148,163,184,"Show the configuration");printf("\n");
     printf_RGB(96,165,250,"  %-15s","--version / -v");printf_RGB(148,163,184,"Show the version");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
@@ -2076,6 +2077,39 @@ int bt_printHelpGen(){
     printf_RGB(74,222,128,"  cshield gen --length 12 --symbols");printf("\n");
     printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
     print_INF("Defaults come from conf.json, each flag switches its setting on/off");
+    return 0;
+}
+
+int bt_printHelpConfig(){
+    printf("\n");
+    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help - config");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Usage       ");printf("cshield config <option> <value> [<option> <value> ...]\n");
+    printf_RGB(148,163,184,"              Change conf.json, options not given keep their value\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  General");printf("\n");
+    printf_RGB(96,165,250,"  %-21s","--default_vault");printf("%-14s","<name>");printf_RGB(148,163,184,"Vault used without --vault (\"\" for none)");printf("\n");
+    printf_RGB(96,165,250,"  %-21s","--vaults_dir_path");printf("%-14s","<folder>");printf_RGB(148,163,184,"Folder of the vaults");printf("\n");
+    printf_RGB(96,165,250,"  %-21s","--log_action");printf("%-14s","true|false");printf_RGB(148,163,184,"Turn the action log on/off");printf("\n");
+    printf_RGB(96,165,250,"  %-21s","--log_action_path");printf("%-14s","<file>");printf_RGB(148,163,184,"File of the action log");printf("\n");
+    printf_RGB(96,165,250,"  %-21s","--pbkdf2_iterations");printf("%-14s","<number>");printf_RGB(148,163,184,"Key derivation cost (100000 minimum)");printf("\n");
+    printf_RGB(96,165,250,"  %-21s","--fancy");printf("%-14s","true|false");printf_RGB(148,163,184,"Boxes or simple display");printf("\n");
+    printf_RGB(148,163,184,"  Password generator");printf("\n");
+    printf_RGB(96,165,250,"  %-21s","--length");printf("%-14s","<number>");printf_RGB(148,163,184,"Password length");printf("\n");
+    printf_RGB(96,165,250,"  %-21s","--uppercase");printf("%-14s","true|false");printf_RGB(148,163,184,"Use A-Z");printf("\n");
+    printf_RGB(96,165,250,"  %-21s","--lowercase");printf("%-14s","true|false");printf_RGB(148,163,184,"Use a-z");printf("\n");
+    printf_RGB(96,165,250,"  %-21s","--digits");printf("%-14s","true|false");printf_RGB(148,163,184,"Use 0-9");printf("\n");
+    printf_RGB(96,165,250,"  %-21s","--symbols");printf("%-14s","true|false");printf_RGB(148,163,184,"Use symbols");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    printf_RGB(148,163,184,"  Examples");printf("\n");
+    printf_RGB(74,222,128,"  cshield config --default_vault perso");printf("\n");
+    printf_RGB(74,222,128,"  cshield config --length 32 --symbols false");printf("\n");
+    printf_RGB(74,222,128,"  cshield config --log_action true");printf("\n");
+    printf_RGB(148,163,184,"────────────────────────────────────────────────────────────────────");printf("\n");
+    print_INF("Paths must be absolute, the folder must already exist");
+    print_INF("The generator needs at least one character type set to true");
+    print_WRN("Vaults are not moved when --vaults_dir_path changes: move them by hand");
+    print_INF("Show the current configuration : cshield --info");
     return 0;
 }
 
