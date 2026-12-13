@@ -48,6 +48,14 @@ int main(int argc, char *argv[]) {
         }
     #endif
     int state = 0;
+
+    // Mode d'affichage, avant tout autre message. Sans conf.json (premier lancement) ou s'il est illisible : fancy.
+    char* fancyConfPath = NULL;
+    if(getConfPath(&fancyConfPath) == 0 && isFileOpenable(fancyConfPath) && isFancyActivated() == 0){
+        bt_setFancy(0);
+    }
+    free(fancyConfPath);
+
     // 'cshield' sans argument : on affiche l'aide générale (pas de mode interactif, default_vault suffit)
     if(argc == 1){
         return bt_printHelpGeneral();
@@ -1358,10 +1366,10 @@ int main(int argc, char *argv[]) {
         print_SUC("Password generated");
 
         printf("\n  Length  %d\n",e.genParam.lenght);
-        printf("  A-Z ");if(e.genParam.uppercase){printf_RGB(74,222,128,"✓");}else{printf_RGB(248,113,113,"✗");}
-        printf("   a-z ");if(e.genParam.lowercase){printf_RGB(74,222,128,"✓");}else{printf_RGB(248,113,113,"✗");}
-        printf("   0-9 ");if(e.genParam.digits){printf_RGB(74,222,128,"✓");}else{printf_RGB(248,113,113,"✗");}
-        printf("   sym ");if(e.genParam.symbols){printf_RGB(74,222,128,"✓");}else{printf_RGB(248,113,113,"✗");}
+        printf("  A-Z ");if(e.genParam.uppercase){printf_RGB(74,222,128,"%s",bt_sym("✓","yes"));}else{printf_RGB(248,113,113,"%s",bt_sym("✗","no"));}
+        printf("   a-z ");if(e.genParam.lowercase){printf_RGB(74,222,128,"%s",bt_sym("✓","yes"));}else{printf_RGB(248,113,113,"%s",bt_sym("✗","no"));}
+        printf("   0-9 ");if(e.genParam.digits){printf_RGB(74,222,128,"%s",bt_sym("✓","yes"));}else{printf_RGB(248,113,113,"%s",bt_sym("✗","no"));}
+        printf("   sym ");if(e.genParam.symbols){printf_RGB(74,222,128,"%s",bt_sym("✓","yes"));}else{printf_RGB(248,113,113,"%s",bt_sym("✗","no"));}
         printf("\n\n");
 
         printf("  %s\n\n",generatedString);

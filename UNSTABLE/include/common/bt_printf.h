@@ -21,6 +21,13 @@
     #define BT_PRINTF_CHECK(fmt,args)
 #endif
 void initConsole(void);
+
+// Mode d'affichage : 1 = couleurs et caractères UTF-8 (par défaut), 0 = ASCII sans couleur, pour les vieux terminaux.
+// À appeler une fois au début du programme avec "fancy" de conf.json. Une console Windows qui refuse les codes couleur reste à 0.
+// Les données de l'utilisateur (accents) restent en UTF-8 dans les deux modes.
+void bt_setFancy(int fancy);
+const char* bt_sym(const char* fancy,const char* simple);      // renvoie fancy ou simple selon le mode : bt_sym("│","|")
+
 void printf_RGB(int r, int g, int b, const char* format, ...) BT_PRINTF_CHECK(4,5);                                // texte en couleur r,g,b (0..255)
 void printf_RGB_BG(int fr, int fg, int fb, int br, int bg, int bb, const char* format, ...) BT_PRINTF_CHECK(7,8);  // texte f* sur fond b*
 void char_RGB(int r, int g, int b, char c);
