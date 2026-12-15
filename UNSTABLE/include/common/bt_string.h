@@ -19,5 +19,6 @@ int isOneOfThemEqual(const char* str, size_t nbrOfElement, ...);  // 1 si str va
 int bt_cp1252ToUtf8(char** dest,const char* src);
 int bt_utf8ToCp1252(char** dest,const char* src);                    // 0 OK, 1 erreur, 2 caractère non représentable
 int convertARGV(char* argv[],size_t argc);
+int bt_strcoot(char c,char* listeOfChar);
 
 #endif

@@ -77,4 +77,28 @@ typedef struct{
     GenParameter gen;
 }CShieldConf;
 
+typedef struct{
+    char symbole;
+    char* date;
+    char* vault;
+    char* action;
+}CShieldLogAction;
+
+typedef struct{
+    char* date;
+    char* where;
+    char* reason;
+}CShieldLogError;
+
+typedef struct{
+    int error; // 1 = Error log, 0 = Action log
+    int length;
+    char** vaults;          // pointe dans argv (rien à libérer), NULL : tous les vaults
+    size_t nbOfVaults;
+    char actions[12];       // symboles des actions voulues (ex : "+-"), "" : toutes les actions
+    char* since;
+}CShieldLogFilter;
+
+
+
 #endif

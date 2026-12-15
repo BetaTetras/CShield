@@ -40,6 +40,9 @@ static int setUp();
 static int verifyAndCreatingFolder(char** finalPath,char* base,char* nameOfFolder);
 
 int main(int argc, char *argv[]) {
+    #ifndef _WIN32
+        umask(0077);    // fichiers créés : lisibles seulement par l'utilisateur
+    #endif
     initConsole();
     #ifdef _WIN32
         if(convertARGV(argv,argc)){
@@ -77,7 +80,7 @@ int main(int argc, char *argv[]) {
              isOneOfThemEqual(argv[1],3,"--help","-h","-H") ||
              isOneOfThemEqual(argv[1],3,"--version","-v","-V")){
         m = inf;
-    }else if(isOneOfThemEqual(argv[1],9,"init","vaults","password","decrypt","encrypt","remove","rename","copy","config")){
+    }else if(isOneOfThemEqual(argv[1],10,"init","vaults","password","decrypt","encrypt","remove","rename","copy","config","log")){
         m = mng;
     }else{
         print_WRN("Unknown command '%s'",argv[1]);
@@ -105,6 +108,8 @@ int main(int argc, char *argv[]) {
                     bt_printHelpGen();
                 }else if(bt_strcmp(argv[1],"config") == 0){
                     bt_printHelpConfig();
+                }else if(bt_strcmp(argv[1],"log") == 0){
+                    bt_printHelpLog();
                 }else{
                     bt_printHelpVaults();   // init, vaults, password, decrypt, encrypt, remove, rename, copy
                 }
@@ -1392,8 +1397,8 @@ int main(int argc, char *argv[]) {
 
             // Le nom est vérifié avant de demander le mot de passe, le fichier n'est créé qu'après :
             // une saisie interrompue ne laisse aucun vault vide sur le disque
-            if(argv[2][0] == '\0' || argv[2][0] == '.' || bt_strpbrk(argv[2],"/\\:*?\"<>|") != -1){
-                print_WRN("Invalid name: empty, start with '.' or contain path char / forbidden under Windows");
+            if(argv[2][0] == '\0' || argv[2][0] == '.' || argv[2][0] == '-' || bt_strpbrk(argv[2],"/\\:*?\"<>|") != -1){
+                print_WRN("Invalid name: empty, start with '.' or '-', or contain path char / forbidden under Windows");
                 return 1;
             }
 
@@ -1472,7 +1477,7 @@ int main(int argc, char *argv[]) {
                 free(pathNewVault);
                 return 1;
             }else if(state == 2){
-                print_WRN("Invalid name: empty, start with '.' or contain path char / forbidden under Windows");
+                print_WRN("Invalid name: empty, start with '.' or '-', or contain path char / forbidden under Windows");
                 nukeString(vaultPWD,bt_strlen(vaultPWD));
                 free(vaultPWD);
                 free(pathNewVault);
@@ -1960,7 +1965,7 @@ int main(int argc, char *argv[]) {
                 }
             }
 
-            if(argv[3][0] == '.' || bt_strpbrk(argv[3],"/\\:*?\"<>|") != -1){
+            if(argv[3][0] == '.' || argv[3][0] == '-' || bt_strpbrk(argv[3],"/\\:*?\"<>|") != -1){
                 print_WRN("Invalid vault name '%s'",argv[3]);
                 return 1;
             }
@@ -2392,7 +2397,7 @@ int main(int argc, char *argv[]) {
                 print_WRN("Invalid old vault name '%s'",argv[2]);
                 return 1;
             }
-            if(argv[3][0] == '.' || bt_strpbrk(argv[3],"/\\:*?\"<>|") != -1){
+            if(argv[3][0] == '.' || argv[3][0] == '-' || bt_strpbrk(argv[3],"/\\:*?\"<>|") != -1){
                 print_WRN("Invalid new vault name '%s'",argv[3]);
                 return 1;
             }
@@ -2453,7 +2458,7 @@ int main(int argc, char *argv[]) {
                 print_WRN("Invalid vault name '%s'",argv[2]);
                 return 1;
             }
-            if(argv[3][0] == '.' || bt_strpbrk(argv[3],"/\\:*?\"<>|") != -1){
+            if(argv[3][0] == '.' || argv[3][0] == '-' || bt_strpbrk(argv[3],"/\\:*?\"<>|") != -1){
                 print_WRN("Invalid new vault name '%s'",argv[3]);
                 return 1;
             }
@@ -2584,6 +2589,73 @@ int main(int argc, char *argv[]) {
             }
             free(oldVaultsPath);
             bt_freeCShieldConf(&conf);
+        }else if(bt_strcmp(argv[1],"log") == 0){
+            CShieldLogFilter filter;
+            if(fillUpFilterLogFromARGV(&filter,argv,argc)){
+                return 1;
+            }
+            if(filter.length == -1){
+                filter.length = 20;
+            }
+            size_t output_size = 0;
+            if(filter.error == 1){
+                CShieldLogError* errors = NULL;
+                size_t nbrOfError = 0;
+                if(getAllErrorLog(&errors,&nbrOfError) == 1){
+                    print_ERR(ERR_SYSTEM_MSG);
+                    return 1;
+                }
+                CShieldLogError* output_err = NULL;
+                if(applyFilterErrorLog(filter,errors,nbrOfError,&output_err,&output_size)){
+                    print_ERR(ERR_SYSTEM_MSG);
+                    for(size_t i=0;i<nbrOfError;i++){
+                        bt_multiFree(3,errors[i].date,errors[i].where,errors[i].reason);
+                    }
+                    free(errors);
+                    return 1;
+                }
+
+                // output_err partage ses chaînes avec errors : on libère seulement son tableau
+                int state = bt_boxErrorLog(output_err,output_size,nbrOfError);
+                free(output_err);
+                for(size_t i=0;i<nbrOfError;i++){
+                    bt_multiFree(3,errors[i].date,errors[i].where,errors[i].reason);
+                }
+                free(errors);
+                if(state){
+                    print_ERR(ERR_SYSTEM_MSG);
+                    return 1;
+                }
+            }else{
+                CShieldLogAction* actions = NULL;
+                size_t nbrOfAction = 0;
+                if(getAllActionLog(&actions,&nbrOfAction) == 1){
+                    print_ERR(ERR_SYSTEM_MSG);
+                    return 1;
+                }
+                CShieldLogAction* output_act = NULL;    
+                if(applyFilterActionLog(filter,actions,nbrOfAction,&output_act,&output_size)){
+                    print_ERR(ERR_SYSTEM_MSG);
+                    for(size_t i=0;i<nbrOfAction;i++){
+                        bt_multiFree(3,actions[i].date,actions[i].vault,actions[i].action);
+                    }
+                    free(actions);
+                    return 1;
+                }
+
+                // output_act partage ses chaînes avec actions : on libère seulement son tableau
+                int state = bt_boxActionLog(output_act,output_size,nbrOfAction);
+                free(output_act);
+                for(size_t i=0;i<nbrOfAction;i++){
+                    bt_multiFree(3,actions[i].date,actions[i].vault,actions[i].action);
+                }
+                free(actions);
+                if(state){
+                    print_ERR(ERR_SYSTEM_MSG);
+                    return 1;
+                }
+            }
+            
         }
         break;
     }

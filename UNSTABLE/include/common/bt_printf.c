@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <stdarg.h>
 #include <stddef.h>
+#include <time.h>
 
 #ifdef _WIN32
     #include <windows.h>
@@ -542,8 +543,22 @@ static void boxPutWords(const char* p,const char* end){
     }
 }
 
+static long boxDayNumber(const char* iso);
+
 // "2026-09-18T14:02:11Z" -> "2026-09-18 14:02:11" (withTime) ou "2026-09-18". out : 20 octets au moins.
+// Les vaults gardent l'heure UTC, l'affichage est en heure locale. Une date illisible est affichée telle quelle.
 static void boxFormatDate(const char* iso,int withTime,char* out,size_t outSize){
+    int h;
+    int m;
+    int s;
+    long day = boxDayNumber(iso);
+    if(day >= 0 && sscanf(iso,"%*d-%*d-%*d%*c%d:%d:%d",&h,&m,&s) == 3){
+        time_t utc = (time_t)day * 86400 + h * 3600 + m * 60 + s;
+        struct tm* local = localtime(&utc);
+        if(local != NULL && strftime(out,outSize,withTime ? "%Y-%m-%d %H:%M:%S" : "%Y-%m-%d",local) > 0){
+            return;
+        }
+    }
     size_t want = withTime ? 19 : 10;
     size_t i = 0;
     if(iso != NULL){
@@ -1542,6 +1557,294 @@ int bt_boxApps(const CShieldAppInfo* apps,size_t nbOfApps){
     return 0;
 }
 
+// Écrit la prochaine ligne de *p dans exactement w colonnes, coupée aux espaces comme la Note de la fiche (un mot plus
+// large que w est coupé net et continue à la ligne suivante), puis avance *p sur la suite. *p vaut "" quand tout est écrit.
+static void boxPutWrapLine(const char** p,size_t w){
+    const char* start = *p;
+    while(boxIsSep(*start)){
+        start++;
+    }
+    const char* end = start;     // fin (exclue) du texte de cette ligne
+    size_t used = 0;             // largeur affichée de start..end
+    const char* q = start;       // début du mot en cours
+    while(*q != '\0' && w > 0){
+        const char* e = q;
+        size_t ww = 0;
+        while(*e != '\0' && !boxIsSep(*e)){
+            int blank;
+            e += boxCharLen(e,&blank);
+            ww++;
+        }
+        if(end == start && ww > w){
+            e = boxSkipChars(q,w);                                  // premier mot trop large : coupé à w colonnes
+            ww = w;
+        }
+        size_t needed = (end == start) ? ww : used + 1 + ww;
+        if(needed > w){
+            break;
+        }
+        used = needed;
+        end = e;
+        q = e;
+        while(boxIsSep(*q)){
+            q++;
+        }
+    }
+    boxPutWords(start,end);
+    boxPutSpaces(w - used);
+    while(boxIsSep(*end)){
+        end++;
+    }
+    *p = (w > 0) ? end : "";     // w = 0 : rien ne peut s'écrire, on abandonne la suite
+}
+
+// Journal des actions : colonnes symbole, Date, Vault et Action. actions : du plus récent au plus ancien (applyFilterActionLog).
+int bt_boxActionLog(const CShieldLogAction* actions,size_t nbOfActions,size_t total){
+    if(actions == NULL && nbOfActions > 0){
+        LOG_ERROR("Corrupted pointer (actions == NULL)");
+        return 1;
+    }
+    initConsole();
+    if(nbOfActions == 0){
+        print_INF("No action");
+        return 0;
+    }
+
+    // Sans fancy : une ligne par action, comme dans le fichier
+    if(!fancyMode){
+        printf("Action log - %llu of %llu actions\n",(unsigned long long)nbOfActions,(unsigned long long)total);
+        for(size_t i=0;i<nbOfActions;i++){
+            printf("[%c] %s \"%s\" %s\n",actions[i].symbole,actions[i].date,actions[i].vault,actions[i].action);
+        }
+        return 0;
+    }
+
+    BoxTable t = {0};
+    t.nbOfCols = 4;
+    t.cols[0].header = "";
+    t.cols[1].header = "Date";
+    t.cols[2].header = "Vault";
+    t.cols[3].header = "Action";
+    t.cols[0].w = 1;                         // le symbole
+    t.cols[1].w = BOX_DATE_COLS;             // "2026-12-05 14:00:00"
+    t.cols[2].w = boxCols(t.cols[2].header);
+    t.cols[3].w = boxCols(t.cols[3].header);
+    for(size_t i=0;i<nbOfActions;i++){
+        size_t w = boxCols(actions[i].vault);
+        if(w > t.cols[2].w){
+            t.cols[2].w = w;
+        }
+        w = boxCols(actions[i].action);
+        if(w > t.cols[3].w){
+            t.cols[3].w = w;
+        }
+    }
+    // Seuls Vault et Action peuvent être réduits (leur texte continue alors à la ligne)
+    for(size_t k=0;k<4;k++){
+        t.cols[k].minW = t.cols[k].w;
+    }
+    t.cols[2].minW = (t.cols[2].w < BOX_MIN_COL) ? t.cols[2].w : BOX_MIN_COL;
+    t.cols[3].minW = (t.cols[3].w < BOX_MIN_COL) ? t.cols[3].w : BOX_MIN_COL;
+    size_t maxW = boxMaxWidth();
+    boxShrinkToFit(&t,maxW);
+
+    // Texte neutre : seul le symbole est en couleur. Date plus discrète, Vault et Action en gris clair.
+    t.cols[0].tint = BOX_SUBTITLE;
+    t.cols[1].tint = BOX_SUBTITLE;
+    t.cols[2].tint = (BoxRgb){225,228,236};
+    t.cols[3].tint = (BoxRgb){225,228,236};
+
+    // Titre plus large que le tableau : on élargit la dernière colonne s'il reste de la place
+    char tail[96];
+    if(nbOfActions == total){
+        snprintf(tail,sizeof(tail)," - %llu %s",(unsigned long long)total,(total == 1) ? "action" : "actions");
+    }else{
+        snprintf(tail,sizeof(tail)," - %llu of %llu actions",(unsigned long long)nbOfActions,(unsigned long long)total);
+    }
+    size_t titleCols = boxCols("Action log") + boxCols(tail);
+    size_t avail = boxTableWidth(&t) - 4;
+    if(titleCols > avail && boxTableWidth(&t) + (titleCols - avail) <= maxW){
+        t.cols[t.nbOfCols - 1].w += titleCols - avail;
+        avail = titleCols;
+    }
+
+    boxPutTop(boxTableWidth(&t));
+    boxPutTitleRow("Action log",tail,avail);
+    boxTableRule(&t,"├","┬","┤");
+    boxPutHeaderRow(&t,-1);
+    boxTableRule(&t,"├","┼","┤");
+
+    // Lignes : une sur deux légèrement plus sombre. Le symbole a sa propre couleur selon le type d'action.
+    for(size_t i=0;i<nbOfActions;i++){
+        BoxRgb tint[4];
+        for(size_t k=0;k<t.nbOfCols;k++){
+            tint[k] = (i % 2 == 1) ? boxScale(t.cols[k].tint,84) : t.cols[k].tint;
+        }
+        BoxRgb symColor = {170,176,190};                     // inconnu : gris
+        char c = actions[i].symbole;
+        if(c == '+' || c == 'v'){
+            symColor = (BoxRgb){90,210,120};                 // ajout, création : vert
+        }else if(c == '-' || c == 'x' || c == '@'){
+            symColor = (BoxRgb){240,95,95};                  // suppression, mauvais mot de passe : rouge
+        }else if(c == '*' || c == '!'){
+            symColor = (BoxRgb){245,175,80};                 // modification : orange
+        }else if(c == '>' || c == '<' || c == '~' || c == '='){
+            symColor = (BoxRgb){110,180,245};                // decrypt, encrypt, rename, copy : bleu
+        }
+        char sym[2] = {c,'\0'};
+
+        // Vault et Action trop longs continuent sur les lignes suivantes de la même case (symbole et date vides)
+        const char* vault = (actions[i].vault != NULL) ? actions[i].vault : "";
+        const char* action = (actions[i].action != NULL) ? actions[i].action : "";
+        int first = 1;
+        do{
+            boxFg(BOX_FRAME,0);
+            fputs("│ ",stdout);
+            boxFg(symColor,1);
+            boxPutCell(first ? sym : "",t.cols[0].w);
+            boxFg(BOX_FRAME,0);
+            fputs(" │ ",stdout);
+            boxFg(tint[1],0);
+            boxPutCell(first ? actions[i].date : "",t.cols[1].w);
+            boxFg(BOX_FRAME,0);
+            fputs(" │ ",stdout);
+            boxFg(tint[2],1);
+            boxPutWrapLine(&vault,t.cols[2].w);
+            boxFg(BOX_FRAME,0);
+            fputs(" │ ",stdout);
+            boxFg(tint[3],0);
+            boxPutWrapLine(&action,t.cols[3].w);
+            boxFg(BOX_FRAME,0);
+            fputs(" │",stdout);
+            boxReset();
+            fputc('\n',stdout);
+            first = 0;
+        }while(*vault != '\0' || *action != '\0');
+    }
+    boxTableRule(&t,"└","┴","┘");
+    return 0;
+}
+
+// Journal des erreurs : colonnes Date, Where et Reason. errors : du plus récent au plus ancien (applyFilterErrorLog).
+int bt_boxErrorLog(const CShieldLogError* errors,size_t nbOfErrors,size_t total){
+    if(errors == NULL && nbOfErrors > 0){
+        LOG_ERROR("Corrupted pointer (errors == NULL)");
+        return 1;
+    }
+    initConsole();
+    if(nbOfErrors == 0){
+        print_INF("No error");
+        return 0;
+    }
+
+    // Sans fancy : une ligne par erreur, comme dans le fichier
+    if(!fancyMode){
+        printf("Error log - %llu of %llu errors\n",(unsigned long long)nbOfErrors,(unsigned long long)total);
+        for(size_t i=0;i<nbOfErrors;i++){
+            printf("[%s] %s - %s\n",errors[i].date,errors[i].where,errors[i].reason);
+        }
+        return 0;
+    }
+
+    BoxTable t = {0};
+    t.nbOfCols = 3;
+    t.cols[0].header = "Date";
+    t.cols[1].header = "Where";
+    t.cols[2].header = "Reason";
+    t.cols[0].w = BOX_DATE_COLS;
+    t.cols[1].w = boxCols(t.cols[1].header);
+    t.cols[2].w = boxCols(t.cols[2].header);
+    for(size_t i=0;i<nbOfErrors;i++){
+        // Where sans le dossier : "include/common/bt_vault.c:316 eraseVault()" -> "bt_vault.c:316 eraseVault()"
+        const char* where = errors[i].where;
+        for(const char* p = where;p != NULL && *p != '\0' && *p != ' ';p++){
+            if(*p == '/' || *p == '\\'){
+                where = p + 1;
+            }
+        }
+        size_t w = boxCols(where);
+        if(w > t.cols[1].w){
+            t.cols[1].w = w;
+        }
+        w = boxCols(errors[i].reason);
+        if(w > t.cols[2].w){
+            t.cols[2].w = w;
+        }
+    }
+    // Seuls Where et Reason peuvent être réduits (leur texte continue alors à la ligne)
+    t.cols[0].minW = t.cols[0].w;
+    t.cols[1].minW = (t.cols[1].w < BOX_MIN_COL) ? t.cols[1].w : BOX_MIN_COL;
+    t.cols[2].minW = (t.cols[2].w < BOX_MIN_COL) ? t.cols[2].w : BOX_MIN_COL;
+    size_t maxW = boxMaxWidth();
+    boxShrinkToFit(&t,maxW);
+
+    BoxRgb gradStart = {240,110,110};        // rouge
+    BoxRgb gradEnd = {245,160,120};          // saumon
+    for(size_t k=0;k<t.nbOfCols;k++){
+        t.cols[k].tint = boxMix(gradStart,gradEnd,k,t.nbOfCols);
+    }
+
+    char tail[96];
+    if(nbOfErrors == total){
+        snprintf(tail,sizeof(tail)," - %llu %s",(unsigned long long)total,(total == 1) ? "error" : "errors");
+    }else{
+        snprintf(tail,sizeof(tail)," - %llu of %llu errors",(unsigned long long)nbOfErrors,(unsigned long long)total);
+    }
+    size_t titleCols = boxCols("Error log") + boxCols(tail);
+    size_t avail = boxTableWidth(&t) - 4;
+    if(titleCols > avail && boxTableWidth(&t) + (titleCols - avail) <= maxW){
+        t.cols[t.nbOfCols - 1].w += titleCols - avail;
+        avail = titleCols;
+    }
+
+    boxPutTop(boxTableWidth(&t));
+    boxPutTitleRow("Error log",tail,avail);
+    boxTableRule(&t,"├","┬","┤");
+    boxPutHeaderRow(&t,-1);
+    boxTableRule(&t,"├","┼","┤");
+
+    for(size_t i=0;i<nbOfErrors;i++){
+        BoxRgb tint[3];
+        for(size_t k=0;k<t.nbOfCols;k++){
+            tint[k] = (i % 2 == 1) ? boxScale(t.cols[k].tint,84) : t.cols[k].tint;
+        }
+        // Where sans le dossier : "include/common/bt_vault.c:316 eraseVault()" -> "bt_vault.c:316 eraseVault()"
+        const char* where = errors[i].where;
+        for(const char* p = where;p != NULL && *p != '\0' && *p != ' ';p++){
+            if(*p == '/' || *p == '\\'){
+                where = p + 1;
+            }
+        }
+        // Where et Reason trop longs continuent sur les lignes suivantes de la même case (date vide)
+        if(where == NULL){
+            where = "";
+        }
+        const char* reason = (errors[i].reason != NULL) ? errors[i].reason : "";
+        int first = 1;
+        do{
+            boxFg(BOX_FRAME,0);
+            fputs("│ ",stdout);
+            boxFg(tint[0],0);
+            boxPutCell(first ? errors[i].date : "",t.cols[0].w);
+            boxFg(BOX_FRAME,0);
+            fputs(" │ ",stdout);
+            boxFg(tint[1],0);
+            boxPutWrapLine(&where,t.cols[1].w);
+            boxFg(BOX_FRAME,0);
+            fputs(" │ ",stdout);
+            boxFg(tint[2],1);
+            boxPutWrapLine(&reason,t.cols[2].w);
+            boxFg(BOX_FRAME,0);
+            fputs(" │",stdout);
+            boxReset();
+            fputc('\n',stdout);
+            first = 0;
+        }while(*where != '\0' || *reason != '\0');
+    }
+    boxTableRule(&t,"└","┴","┘");
+    return 0;
+}
+
 // Numéro du jour (depuis le 1970-01-01) de "AAAA-MM-JJ..." ou -1 si la date est invalide
 static long boxDayNumber(const char* iso){
     int y;
@@ -1582,8 +1885,12 @@ static void boxUsedFor(const CShieldEntry* e,size_t i,char* out,size_t outSize){
         snprintf(out,outSize,"current");
         return;
     }
-    long newer = boxDayNumber(boxHistSetOn(e,i - 1));
-    long older = boxDayNumber(boxHistSetOn(e,i));
+    // Jours comptés sur les dates locales, comme celles affichées dans « Set on »
+    char date[24];
+    boxFormatDate(boxHistSetOn(e,i - 1),0,date,sizeof(date));
+    long newer = boxDayNumber(date);
+    boxFormatDate(boxHistSetOn(e,i),0,date,sizeof(date));
+    long older = boxDayNumber(date);
     if(newer < 0 || older < 0 || newer < older){
         snprintf(out,outSize,"-");
     }else if(newer == older){
@@ -2027,11 +2334,11 @@ int bt_printHelpGeneral(){
     printf_RGB(148,163,184,"  Tools");printf("\n");
     printf_RGB(96,165,250,"  %-9s%-6s","generate","gen");printf_RGB(148,163,184,"Generate a password");printf("\n");
     printf_RGB(96,165,250,"  %-15s","config");printf_RGB(148,163,184,"Change the configuration");printf("\n");
+    printf_RGB(96,165,250,"  %-15s","log");printf_RGB(148,163,184,"Read the action log or the error log");printf("\n");
     printf_RGB(96,165,250,"  %-15s","--info / -i");printf_RGB(148,163,184,"Show the configuration");printf("\n");
     printf_RGB(96,165,250,"  %-15s","--version / -v");printf_RGB(148,163,184,"Show the version");printf("\n");
     printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
     print_INF("Details of a command : cshield <command> --help");
-    print_INF("Without --vault, commands use default_vault from conf.json");
     return 0;
 }
 
@@ -2055,8 +2362,6 @@ int bt_printHelpCrt(){
     printf_RGB(74,222,128,"  cshield crt --app Google --id main --password");printf("\n");
     printf_RGB(74,222,128,"  cshield crt --app Google --id main --tags mail perso --note \"phone 2FA\"");printf("\n");
     printf_RGB(74,222,128,"  cshield crt --vault pro --app Github --id work");printf("\n");
-    printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
-    print_INF("Without --password, CShield offers to generate one (conf.json settings)");
     return 0;
 }
 
@@ -2104,9 +2409,6 @@ int bt_printHelpDlt(){
     printf_RGB(148,163,184,"  Examples");printf("\n");
     printf_RGB(74,222,128,"  cshield dlt --app Google --id main");printf("\n");
     printf_RGB(74,222,128,"  cshield dlt --app Google");printf("\n");
-    printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
-    print_WRN("Without --id, ALL entries of the application are removed (confirmation asked)");
-    print_INF("The last entry of an application removes the application too");
     return 0;
 }
 
@@ -2137,8 +2439,6 @@ int bt_printHelpShw(){
     printf_RGB(74,222,128,"  cshield shw --app Google --id main --history");printf("\n");
     printf_RGB(74,222,128,"  cshield shw --tags mail perso --or");printf("\n");
     printf_RGB(74,222,128,"  cshield shw --search server");printf("\n");
-    printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
-    print_INF("--tags and --search can't be used together, nor with --app / --id");
     return 0;
 }
 
@@ -2191,9 +2491,6 @@ int bt_printHelpConfig(){
     printf_RGB(74,222,128,"  cshield config --length 32 --symbols false");printf("\n");
     printf_RGB(74,222,128,"  cshield config --log_action true");printf("\n");
     printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
-    print_INF("Paths must be absolute, the folder must already exist");
-    print_INF("The generator needs at least one character type set to true");
-    print_WRN("Vaults are not moved when --vaults_dir_path changes: move them by hand");
     print_INF("Show the current configuration : cshield --info");
     return 0;
 }
@@ -2223,13 +2520,42 @@ int bt_printHelpVaults(){
     printf_RGB(74,222,128,"  cshield rename perso work");printf("\n");
     printf_RGB(74,222,128,"  cshield copy work work_backup");printf("\n");
     printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
-    print_INF("Name: not empty, not starting with '.', no / \\ : * ? \" < > |");
-    print_WRN("Master password lost = vault lost, NO RECOVERY POSSIBLE");
-    print_WRN("decrypt writes the passwords in clear: delete the .json after use");
+    print_INF("Name: not empty, not starting with '.' or '-', no / \\ : * ? \" < > |");
     print_INF("encrypt --erase (-e) overwrites then deletes the json file once the vault is created");
     print_INF("encrypt --replace (-r) overwrites an existing vault with the same name (after confirmation)");
-    print_WRN("remove asks the master password, then overwrites and deletes the vault: NO RECOVERY POSSIBLE");
-    print_INF("rename also updates default_vault if you rename your default vault");
     print_INF("copy keeps the vault encrypted: the copy opens with the same master password");
+    return 0;
+}
+
+int bt_printHelpLog(){
+    printf("\n");
+    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Help - log");printf("\n");
+    printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
+    printf_RGB(148,163,184,"  Usage       ");printf("cshield log [options]\n");
+    printf_RGB(148,163,184,"              Most recent first, options can be given in any order\n");
+    printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
+    printf_RGB(148,163,184,"  Options");printf("\n");
+    printf_RGB(96,165,250,"  %-15s","--type, -t");printf("%-22s","action|error");printf_RGB(148,163,184,"Log to read (default: action)");printf("\n");
+    printf_RGB(96,165,250,"  %-15s","--length, -l");printf("%-22s","<number>");printf_RGB(148,163,184,"Lines shown (default: 20)");printf("\n");
+    printf_RGB(96,165,250,"  %-15s","--since, -s");printf("%-22s","<YYYY-MM-DD>");printf_RGB(148,163,184,"From this day (included)");printf("\n");
+    printf_RGB(96,165,250,"  %-15s","--vault, -v");printf("%-22s","<name> ...");printf_RGB(148,163,184,"Only these vaults (action log)");printf("\n");
+    printf_RGB(96,165,250,"  %-15s","--action, -a");printf("%-22s","<action> ...");printf_RGB(148,163,184,"Only these actions (action log)");printf("\n");
+    printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
+    printf_RGB(148,163,184,"  Actions");printf("\n");
+    printf_RGB(96,165,250,"  %-10s","init");printf_RGB(148,163,184,"Vault created");printf_RGB(96,165,250,"         %-10s","crt");printf_RGB(148,163,184,"Entry added");printf("\n");
+    printf_RGB(96,165,250,"  %-10s","mdf");printf_RGB(148,163,184,"Entry modified");printf_RGB(96,165,250,"        %-10s","dlt");printf_RGB(148,163,184,"Entries removed");printf("\n");
+    printf_RGB(96,165,250,"  %-10s","password");printf_RGB(148,163,184,"Master password set");printf_RGB(96,165,250,"   %-10s","wrong");printf_RGB(148,163,184,"Wrong password");printf("\n");
+    printf_RGB(96,165,250,"  %-10s","decrypt");printf_RGB(148,163,184,"Written in clear");printf_RGB(96,165,250,"      %-10s","encrypt");printf_RGB(148,163,184,"Made from a json");printf("\n");
+    printf_RGB(96,165,250,"  %-10s","remove");printf_RGB(148,163,184,"Vault erased");printf_RGB(96,165,250,"          %-10s","rename");printf_RGB(148,163,184,"Vault renamed");printf("\n");
+    printf_RGB(96,165,250,"  %-10s","copy");printf_RGB(148,163,184,"Vault copied");printf("\n");
+    printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
+    printf_RGB(148,163,184,"  Examples");printf("\n");
+    printf_RGB(74,222,128,"  cshield log");printf("\n");
+    printf_RGB(74,222,128,"  cshield log --vault perso --length 50");printf("\n");
+    printf_RGB(74,222,128,"  cshield log -a wrong password -s 2026-12-01");printf("\n");
+    printf_RGB(74,222,128,"  cshield log --type error");printf("\n");
+    printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
+    print_INF("The action log is written only when log_action is true (cshield config --log_action true)");
+    print_INF("The error log is log/error.log, next to the executable");
     return 0;
 }

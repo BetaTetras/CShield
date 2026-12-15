@@ -64,6 +64,7 @@ void bt_printPromptText(const char* context,const char* label);
 //     (ils ne peuvent ni casser le cadre ni envoyer de séquence d'échappement au terminal).
 //   - Les champs lus sont ceux de CShieldEntry : app, id, pwd (seulement si show = 1), note, tags, updated, created et
 //     matchingSrc (boîte Word). Ils ne sont jamais modifiés ni copiés.
+//   - Les dates sont lues en UTC (comme dans le vault) et affichées en heure locale.
 //   - Limite connue : les caractères larges (CJK, emoji) comptent pour une colonne alors qu'ils en occupent deux.
 
 // Fiche d'une entrée (shw --app --id) : lignes Password, Tags, Note, Created, Updated. Dégradé chaud de ligne en ligne,
@@ -101,6 +102,19 @@ int bt_boxVaults(char** names,const size_t* sizes,size_t nbOfVaults);
 // nbOfApps > 0 (écrit dans error.log).
 int bt_boxApps(const CShieldAppInfo* apps,size_t nbOfApps);
 
+// Journal des actions (cshield log) : colonnes symbole (couleur selon l'action), Date, Vault et Action en texte neutre
+// (date en gris, Vault et Action en gris clair), une ligne sur deux plus sombre. Si le terminal est trop étroit, Vault et Action continuent à la ligne
+// dans leur case (rien n'est coupé).
+// actions dans l'ordre d'affichage (applyFilterActionLog : le plus récent en premier). total : nombre d'actions avant
+// filtre, pour le titre « 4 of 57 actions ». Sans fancy : une ligne par action, sans cadre ni couleur.
+// Avec nbOfActions = 0, écrit un simple message. Renvoie 0 si tout va bien, 1 si actions est NULL alors que nbOfActions > 0.
+int bt_boxActionLog(const CShieldLogAction* actions,size_t nbOfActions,size_t total);
+
+// Journal des erreurs (cshield log --type error) : colonnes Date, Where (sans le dossier) et Reason, dégradé rouge vers
+// saumon. Where et Reason continuent à la ligne dans leur case si le terminal est trop étroit.
+// Mêmes règles que bt_boxActionLog (ordre, total, sans fancy, message si vide, valeur de retour).
+int bt_boxErrorLog(const CShieldLogError* errors,size_t nbOfErrors,size_t total);
+
 // Historique des mots de passe d'une entrée (shw --app --id --history) : colonnes Set on, Used for, Length et Password.
 // Une seule entrée : le tableau a nbOfOldPassword + 1 lignes. La première est le mot de passe actuel (entry->pwd, marqué ●,
 // « current »), les suivantes sont entry->password_history, de plus en plus anciens : « Used for » est l'écart en jours avec le
@@ -124,5 +138,6 @@ int bt_printHelpShw();
 int bt_printHelpGen();
 int bt_printHelpConfig();
 int bt_printHelpVaults();      // init, vaults, password, decrypt, encrypt, remove, rename et copy
+int bt_printHelpLog();
 
 #endif

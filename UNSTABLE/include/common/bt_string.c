@@ -10,7 +10,7 @@ size_t bt_strlen(const char* str){
     if(str == NULL){
         return 0;
     }
-    size_t i =0;
+    size_t i = 0;
     while(str[i] != '\0'){
         i++;
     }
@@ -65,6 +65,18 @@ int bt_strchr(char* str,char c){
         }
     }
     return -1;
+}
+// char one of them 
+int bt_strcoot(char c,char* listeOfChar){
+    size_t len = bt_strlen(listeOfChar);
+
+    for(size_t i = 0;i<len;i++){
+        if(listeOfChar[i] == c){
+            return 1;
+        }
+    }
+
+    return 0;
 }
 
 // chrxt = cherche x time
