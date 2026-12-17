@@ -13,13 +13,16 @@
 #include "bt_memory.h"
 #include "bt_log.h"
 
-int getValidation(void){
+int getValidation(int defaultAnswer){
     int rep = getchar();
     int c = rep;
     while (c != '\n' && c != EOF){
         c = getchar();
     }
 
+    if (rep == '\n' || rep == '\r'){ // Entrée seule : la réponse par défaut (la majuscule de [Y/n] ou [y/N])
+        return defaultAnswer;
+    }
     if (rep == 'Y' || rep == 'y'){
         return 1;
     }
@@ -49,6 +52,51 @@ int fgets_safe(char* str){
     return 0;
 }
 
+// Lit une ligne de stdin quand ce n'est pas un terminal (pipe, script).
+// 0 OK, 1 erreur, 2 ligne vide. Le '\n' et le '\r' de fin sont retirés.
+static int readLineNoTerminal(char** dest){
+    size_t len = 0;
+    char* tmp = calloc(1,sizeof(char));
+    if(tmp == NULL){
+        LOG_ERROR("Error while allocating memory");
+        return 1;
+    }
+    *dest = tmp;
+    int c = getchar();
+    while(c != '\n' && c != EOF){
+        // Nouveau bloc plus grand, puis l'ancien est effacé avant d'être libéré (realloc le libérerait sans l'effacer)
+        tmp = malloc(len + 2);
+        if(tmp == NULL){
+            nukeString(*dest,len);
+            free(*dest);
+            *dest = NULL;
+            LOG_ERROR("Error while allocating memory");
+            return 1;
+        }
+        for(size_t i = 0; i < len + 1; i++){
+            tmp[i] = (*dest)[i];
+        }
+        nukeString(*dest,len + 1);
+        free(*dest);
+        *dest = tmp;
+        (*dest)[len++] = (char)c;
+        (*dest)[len] = '\0';
+        c = getchar();
+    }
+    if(len > 0 && (*dest)[len-1] == '\r'){
+        len--;
+        (*dest)[len] = '\0';
+    }
+    if(len == 0){
+        free(*dest);
+        *dest = NULL;
+        putchar('\n');
+        return 2;
+    }
+    putchar('\n');
+    return 0;
+}
+
 #ifdef _WIN32
     int bt_fgetss(char** dest){
         fflush(stdout);
@@ -61,8 +109,7 @@ int fgets_safe(char* str){
         DWORD ancienMode;
 
         if (!GetConsoleMode(hIn, &ancienMode)) {
-            LOG_ERROR("Not a real terminal (redirected input, Git Bash ?)");
-            return 1;
+            return readLineNoTerminal(dest);
         }
 
         // On désactive les flag q'on veut pas
@@ -112,15 +159,21 @@ int fgets_safe(char* str){
             } else if (uc >= 32 && uc != 127) { // Tout caractère affichable, accents compris
                 len_mdp ++;
                 size ++ ;
-                tmp = realloc(*dest,size+1);
+                // Nouveau bloc plus grand, puis l'ancien est effacé avant d'être libéré (realloc le libérerait sans l'effacer)
+                tmp = malloc(size+1);
                 if(tmp == NULL){
                     SetConsoleMode(hIn, ancienMode);
                     nukeString(*dest, size);
                     free(*dest);
                     *dest = NULL;
-                    LOG_ERROR("Error while allocating memory (tmp = realloc(*dest,size+1))");
+                    LOG_ERROR("Error while allocating memory (tmp = malloc(size+1))");
                     return 1;
                 }
+                for(size_t i = 0; i < size; i++){
+                    tmp[i] = (*dest)[i];
+                }
+                nukeString(*dest, size);
+                free(*dest);
                 *dest = tmp;
                 (*dest)[len_mdp-1] = uc;
                 putchar('*');
@@ -161,8 +214,7 @@ int fgets_safe(char* str){
         *dest = NULL;
         struct termios ancien, nouveau;
         if (tcgetattr(STDIN_FILENO, &ancien) != 0) {
-            LOG_ERROR("Not a real terminal (redirected input)");
-            return 1;
+            return readLineNoTerminal(dest);
         }
 
         nouveau = ancien;
@@ -236,15 +288,21 @@ int fgets_safe(char* str){
             } else if (uc >= 32) { // Tout caractère affichable, accents compris (127 est traité au-dessus)
                 len_mdp ++;
                 size ++ ;
-                tmp = realloc(*dest,size+1);
+                // Nouveau bloc plus grand, puis l'ancien est effacé avant d'être libéré (realloc le libérerait sans l'effacer)
+                tmp = malloc(size+1);
                 if(tmp == NULL){
                     tcsetattr(STDIN_FILENO, TCSAFLUSH, &ancien);
                     nukeString(*dest, size);
                     free(*dest);
                     *dest = NULL;
-                    LOG_ERROR("Error while allocating memory (tmp = realloc(*dest,size+1))");
+                    LOG_ERROR("Error while allocating memory (tmp = malloc(size+1))");
                     return 1;
                 }
+                for(size_t i = 0; i < size; i++){
+                    tmp[i] = (*dest)[i];
+                }
+                nukeString(*dest, size);
+                free(*dest);
                 *dest = tmp;
                 (*dest)[len_mdp-1] = uc;
                 if((uc & 0xC0) != 0x80){ // Une seule étoile par caractère, même sur plusieurs octets

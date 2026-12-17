@@ -325,8 +325,8 @@ int main(int argc, char *argv[]) {
             free(buffer);
         }else{
             print_WRN("No password provided through '--password' flags. Generate one ?");
-            bt_printPromptConfirm("Accept");
-            state = getValidation();
+            bt_printPromptConfirm("Accept",1);
+            state = getValidation(1);
             if(state == 1){
                 GenParameter p;
                 state = getGenParam(&p);
@@ -511,8 +511,8 @@ int main(int argc, char *argv[]) {
         }
         if(e.id == NULL){
             print_WRN("ID not provided, will proceed to remove ALL entries from '%s'",e.app);
-            bt_printPromptConfirm("Continue");
-            state = getValidation();
+            bt_printPromptConfirm("Continue",0);
+            state = getValidation(0);
 
             if(state == 0){
                 print_INF("Action canceled");
@@ -728,8 +728,8 @@ int main(int argc, char *argv[]) {
             return 1;
         }if(e.tagsMethode == 1){
             print_WRN("New tag(s) provided through '--tags', old tag(s) will be overwritten");
-            bt_printPromptConfirm("Continue");
-            state = getValidation();
+            bt_printPromptConfirm("Continue",0);
+            state = getValidation(0);
 
             if(state == 0){
                 print_INF("If you want to add or remove tags you can use flags '--add-tags' or '--remove-tags'");
@@ -1831,8 +1831,8 @@ int main(int argc, char *argv[]) {
             }
 
             print_WRN("Do you really want to decrypt '%s' vault ?",vaultName);
-            bt_printPromptConfirm("Accept");
-            state = getValidation();
+            bt_printPromptConfirm("Accept",0);
+            state = getValidation(0);
             if(state == 0 || state == 2){
                 if(state == 0){
                     print_INF("Action canceled");
@@ -1979,8 +1979,8 @@ int main(int argc, char *argv[]) {
                 return 1;
             }else if(alreadyExisting == 1 && replace == 1){
                 print_WRN("The vault '%s' will be overwritten, continue?",argv[3]);
-                bt_printPromptConfirm("Accept");
-                state = getValidation();
+                bt_printPromptConfirm("Accept",0);
+                state = getValidation(0);
                 if(state == 2){
                     print_WRN("Not a valid response (must answer 'Y' or 'N'), action canceled");
                     return 1;
@@ -2175,8 +2175,8 @@ int main(int argc, char *argv[]) {
 
             if(erase == 0){
                 print_WRN("Do you want to safe-erase the unencrypted JSON file?");
-                bt_printPromptConfirm("Accept");
-                state = getValidation();
+                bt_printPromptConfirm("Accept",1);
+                state = getValidation(1);
                 if(state == 1){
                     erase = 1;
                 }else if(state == 2){
@@ -2303,8 +2303,8 @@ int main(int argc, char *argv[]) {
 
             // 4. Confirmation
             print_WRN("The vault '%s' will be safe-erased, NO RECOVERY POSSIBLE",argv[2]);
-            bt_printPromptConfirm("Accept");
-            state = getValidation();
+            bt_printPromptConfirm("Accept",0);
+            state = getValidation(0);
             if(state == 2){
                 print_WRN("Not a valid response (must answer 'Y' or 'N'), action canceled");
                 free(vaultPath);

@@ -205,22 +205,25 @@ void bt_printPromptPassword(const char* context,const char* subContext,const cha
     fflush(stdout);
 }
 
-void bt_printPromptConfirm(const char* label){
+void bt_printPromptConfirm(const char* label,int defaultAnswer){
     if(label == NULL){
         label = "Accept";
     }
+    // La réponse par défaut (Entrée seule) est en majuscule
+    const char* yes = defaultAnswer ? "Y" : "y";
+    const char* no = defaultAnswer ? "n" : "N";
     initConsole();
     if(!fancyMode){
-        printf("[ASK] %s ? [Y/n] : ",label);
+        printf("[ASK] %s ? [%s/%s] : ",label,yes,no);
         fflush(stdout);
         return;
     }
     printf_RGB(PROMPT_ASK_COLOR," ›  ");
     printf_RGB_BG(0,0,0,PROMPT_ASK_COLOR," ASK ");
     printf_RGB(PROMPT_LABEL_COLOR," - %s ? [",label);
-    printf_RGB(PROMPT_YES_COLOR,"Y");
+    printf_RGB(PROMPT_YES_COLOR,"%s",yes);
     printf_RGB(PROMPT_LABEL_COLOR,"/");
-    printf_RGB(PROMPT_NO_COLOR,"n");
+    printf_RGB(PROMPT_NO_COLOR,"%s",no);
     printf_RGB(PROMPT_LABEL_COLOR,"] : ");
     fflush(stdout);
 }

@@ -218,10 +218,13 @@ int parseActionLogLine(CShieldLogAction* action,char* line){
     }
     *action = (CShieldLogAction){0};
     size_t len = bt_strlen(line);
+    if(len > 0 && line[len-1] == '\n'){
+        len --;
+    }
 
     // Fin du vault = 2e " de la ligne (interdit dans un nom de vault). Ligne abîmée, trop courte ou sans action : 2
     int endVault = bt_strchrxt(line,'"',1);
-    if(endVault < 30 || (size_t)endVault + 4 > len - 2){
+    if(endVault < 30 || (size_t)endVault + 4 > len - 1){
         return 2;
     }
 
@@ -243,7 +246,7 @@ int parseActionLogLine(CShieldLogAction* action,char* line){
         return 1;
     }
     // Action, sans le '\n' final
-    state = bt_strcpybxy(&action->action,line,endVault+4,len-2);
+    state = bt_strcpybxy(&action->action,line,endVault+4,len-1);
     if(state){
         LOG_ERROR("Error while copying a part of the log action (action)");
         return 1;
@@ -260,9 +263,12 @@ int parseErrorLogLine(CShieldLogError* error,char* line){
 
     *error = (CShieldLogError){0};
     size_t len = bt_strlen(line);
+    if(len > 0 && line[len-1] == '\n'){
+        len --;
+    }
 
-    int sep = bt_strchrxt(line,'-',3);      // le '-' avant la raison
-    if(sep < 34 || line[0] != '[' || line[20] != ']' || (size_t)sep + 2 > len - 2){
+    int sep = bt_strchrxt(line,'-',3);
+    if(sep < 34 || line[0] != '[' || line[20] != ']' || (size_t)sep + 2 > len - 1){
         return 2;
     }
 
@@ -284,7 +290,7 @@ int parseErrorLogLine(CShieldLogError* error,char* line){
     }
     // Reason
     x = y;
-    y = len-2;
+    y = len-1;
     state = bt_strcpybxy(&error->reason,line,x+2,y);
     if(state){
         LOG_ERROR("Error while copying a part of the log error (reason)");

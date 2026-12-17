@@ -42,13 +42,13 @@ void print_SUC(const char* format, ...) BT_PRINTF_CHECK(1,2);   // ✓  SUCCESS 
 // Invites de saisie, sans retour à la ligne (la saisie suit sur la même ligne) :
 //   bt_printPromptPassword("perso",NULL,"Master password")       ›  PWD  perso - Master password :           (bleu)
 //   bt_printPromptPassword("github","bob","New password")        ›  PWD  github / bob - New password :       (bleu)
-//   bt_printPromptConfirm("Accept")                              ›  ASK  - Accept ? [Y/n] :                  (ambre, avant getValidation)
+//   bt_printPromptConfirm("Accept",1)                            ›  ASK  - Accept ? [Y/n] :                  (ambre, avant getValidation(1))
 //   bt_printPromptText(NULL,"New default vault")                 ›  ENT  - New default vault :               (vert)
 // PWD : tout ce qui touche à un mot de passe (vault ou entrée). ASK : validations Y/n. ENT : saisie de texte.
 // context / subContext NULL : rien d'affiché (subContext seul est ignoré). label NULL : texte par défaut.
 // Les couleurs sont les PROMPT_*_COLOR en tête de la section « Invites de saisie » de bt_printf.c.
 void bt_printPromptPassword(const char* context,const char* subContext,const char* label);
-void bt_printPromptConfirm(const char* label);
+void bt_printPromptConfirm(const char* label,int defaultAnswer);   // defaultAnswer 1 : [Y/n], 0 : [y/N]
 void bt_printPromptText(const char* context,const char* label);
 
 // Boîtes d'affichage de shw : cadre gris clair, couleurs ANSI 24 bits, tout en UTF-8.
