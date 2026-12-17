@@ -230,6 +230,7 @@ check    "Adding new app"                     0 "successfully saved"            
 check    "Different confirmation refused"     1 ""                                feed "$M" 'aaa' 'bbb' -- ./cshield crt --app Google --id autre --password
 check    "Existing entry refused"             1 ""                                 feed "$M" 'x' 'x' -- ./cshield crt --app Google --id main --password
 check    "Adding with generated password"     0 "successfully saved"               feed "$M" y -- ./cshield crt --app Github --id work --tags pro
+check    "Enter accepts generation [Y/n]"     0 "successfully saved"               feed "$M" '' -- ./cshield crt --app Generated --id enter
 check    "Adding with accents"                0 "successfully saved"               feed "$M" 'pàssé' 'pàssé' -- ./cshield crt --app 'Société' --id 'élodie' --password
 check    "Missing --id refused"               1 "--id parameter missing"           ./cshield crt --app X
 
@@ -259,6 +260,8 @@ check    "New names present"                  0 "job"                           
 section "DELETE"
 check    "Deleting last entry"                0 "app removed"                      feed "$M" -- ./cshield dlt --app GitLab --id job
 check    "App removed"                        1 "No application named 'GitLab'"    feed "$M" -- ./cshield shw --app GitLab
+check    "Enter cancels app deletion [y/N]"   1 "canceled"                         feed "$M" '' -- ./cshield dlt --app Google
+check    "App kept after cancel"              0 "Google"                           feed "$M" -- ./cshield shw --app Google
 
 # ── VAULTS ────────────────────────────────────────────────────────────────────
 section "VAULTS"
@@ -282,6 +285,8 @@ check    "Encrypting json with erase"         0 ""                              
 checkFile "Json file erased"                   "$T/vaults/perso.json" 0
 check    "Vault from json opens"              0 "mdpGoogle"                        feed 'Json789' -- ./cshield shw --vault dujson --app Google --id main --show
 check    "Missing json refused"               1 "Cannot open"                      ./cshield encrypt vaults/absent.json x
+check    "Enter cancels removal [y/N]"        1 "canceled"                         feed "$M" '' -- ./cshield remove copie2
+checkFile "Vault kept after cancel"           "$T/vaults/copie2.cshield" 1
 check    "Removing vault"                     0 "successfully safe-erased"         feed "$M" y -- ./cshield remove copie2
 checkFile "Vault file erased"                  "$T/vaults/copie2.cshield" 0
 check    "Removing unknown vault refused"     1 "No vault named 'nope'"            ./cshield remove nope
