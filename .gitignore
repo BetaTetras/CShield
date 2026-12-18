@@ -5,6 +5,8 @@
 *.o
 *.obj
 *.exe
+# Exécutable Linux (sans extension) produit par make
+/UNSTABLE/cshield
 
 # ── Données utilisateur : ne jamais commiter ─────────────────
 # Coffres chiffrés de mots de passe (extension actuelle et ancienne)
@@ -21,6 +23,8 @@
 
 # ── Notes et essais perso ────────────────────────────────────
 /UNSTABLE/.dev/
+# Patchs de récapitulatif (le contenu est déjà dans l'historique git)
+*.patch
 
 # ── Éditeur / OS / outils ────────────────────────────────────
 .vscode/
