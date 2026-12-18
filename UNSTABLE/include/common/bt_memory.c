@@ -64,6 +64,28 @@ void bt_freeCShieldConf(CShieldConf* conf){
     *conf = (CShieldConf){0};
 }
 
+void bt_freeCShieldTermList(CShieldTermList* list){
+    if(list == NULL){
+        return;
+    }
+    bt_deepFree(list->count,(void**)list->items);
+    list->items = NULL;
+    list->count = 0;
+}
+
+void bt_freeCShieldParams(CShieldParams* p){
+    if(p == NULL){
+        return;
+    }
+    nukeString(p->pwd,bt_strlen(p->pwd));
+    free(p->pwd);
+    p->pwd = NULL;
+    free(p->vault);
+    p->vault = NULL;
+    bt_freeCShieldTermList(&p->tags);
+    bt_freeCShieldTermList(&p->searchedWords);
+}
+
 void nukeString(char* str,size_t size){
     volatile char* p = str;
     for(size_t i=0;i<size;i++){

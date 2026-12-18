@@ -3,38 +3,54 @@
 
 #include <stddef.h>
 
-#define VERSION_CSHIELD 0.1
+#define VERSION_CSHIELD 0.2
+
+// VERSION_CSHIELD écrite en texte ("0.2"), pour la coller dans une chaîne à la compilation.
+// Deux macros : la première remplace d'abord VERSION_CSHIELD par 0.2, la seconde le met entre guillemets.
+#define BT_STRINGIFY(x) #x
+#define BT_TO_STRING(x) BT_STRINGIFY(x)
+#define VERSION_CSHIELD_STR BT_TO_STRING(VERSION_CSHIELD)
 
 typedef struct{
-    int lenght;
+    int length;
     int uppercase;
     int lowercase;
     int digits;
     int symbols;
 }GenParameter;
 
+// Mots donnés après --tags ou --search : items[0..count-1] (copies, à libérer), op '&' (--and, par défaut) ou '|' (--or).
+// Vide : items NULL et count 0.
+typedef struct{
+    char** items;
+    size_t count;
+    char op;
+}CShieldTermList;
+
+// Paramètres de crt, mdf, dlt et shw, lus dans argv par fillUpEntryFromARGV (gen a son propre GenParameter).
+// Valeurs de tagsMethod (0 : les tags ne sont pas modifiés)
+#define TAGS_REPLACE 1      // --tags        : remplace tous les tags
+#define TAGS_ADD     2      // --add-tags    : ajoute aux tags existants
+#define TAGS_REMOVE  3      // --remove-tags : retire des tags existants
+
+// À libérer avec bt_freeCShieldParams : pwd (effacé avant), vault, tags et searchedWords. app, id, note, newAppName
+// et newIDName pointent dans argv (rien à libérer).
 typedef struct {
     char* vault;
     char* app;
     char* id;
     char* pwd;
     char* note;
-    char** tags;
-    size_t nbOfTags;
+    CShieldTermList tags;
     char* newAppName;
     char* newIDName;
     int newPassword;
-    int tagsMethode;
+    int tagsMethod;
 
     int show;
-    char** searchedWords;
-    size_t nbOfSearchedWord;
-    char OpeLogTAGS;
-    char OpeLogWORD;
+    CShieldTermList searchedWords;
 
     int history;
-
-    GenParameter genParam;
 }CShieldParams;
 
 typedef struct{
@@ -78,7 +94,7 @@ typedef struct{
 }CShieldConf;
 
 typedef struct{
-    char symbole;
+    char symbol;
     char* date;
     char* vault;
     char* action;

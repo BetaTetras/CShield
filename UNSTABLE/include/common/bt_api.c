@@ -16,19 +16,19 @@
 #include "bt_utils.h"
 #include "bt_log.h"
 
-int addEntry(JsonValue *vaultRoot,CShieldParams entry){
+int addEntry(JsonValue *vaultRoot,const CShieldParams* entry){
     if(vaultRoot == NULL || vaultRoot->type != JSON_OBJECT){
         LOG_ERROR("Corrupted pointer (vaultRoot == NULL or not an object)");
         return 1;
     }
-    if(entry.app == NULL || entry.id == NULL){
+    if(entry->app == NULL || entry->id == NULL){
         LOG_ERROR("App name or ID null");
         return 1;
     }
     int state = 0;
     size_t indexor = 0;
     // Vérification des version 
-    if(isMatchingVersion(vaultRoot)){
+    if(isSupportedVersion(vaultRoot)){
         return 1;
     }
 
@@ -39,7 +39,7 @@ int addEntry(JsonValue *vaultRoot,CShieldParams entry){
     }
     // L'application existe t'il ?
     JsonValue *apps_p = &vaultRoot->value.object->listeOfPair[indexor].value;
-    size_t indexApp = getIndexFromObjectWithKey(vaultRoot->value.object->listeOfPair[indexor].value.value.object,entry.app);
+    size_t indexApp = getIndexFromObjectWithKey(vaultRoot->value.object->listeOfPair[indexor].value.value.object,entry->app);
     if(indexApp == (size_t)-1){
         // L'app n'existe pas
         JsonValue newApp = initJsonValue(JSON_OBJECT);
@@ -66,18 +66,18 @@ int addEntry(JsonValue *vaultRoot,CShieldParams entry){
             freeValue(newID);
             LOG_ERROR("Filling of an object from an entry failed (fillUpWithEntry)");
             return 1;
-        }else if(state == 2){
+        }else if(state == API_EMPTY_PWD){
             freeValue(newApp);
             freeValue(newID);
-            return 2;
+            return API_EMPTY_PWD;
         }
-        if(addToObject(newApp.value.object,entry.id,newID,0)){
+        if(addToObject(newApp.value.object,entry->id,newID,0)){
             freeValue(newApp);
             freeValue(newID);
             LOG_ERROR("Adding a new value in an object failed (addToObject)");
             return 1;
         }
-        if(addToObject(apps_p->value.object,entry.app,newApp,apps_p->value.object->nbOfElement)){
+        if(addToObject(apps_p->value.object,entry->app,newApp,apps_p->value.object->nbOfElement)){
             freeValue(newApp);
             freeValue(newID);
             LOG_ERROR("Adding a new value in an object failed (addToObject)");
@@ -87,7 +87,7 @@ int addEntry(JsonValue *vaultRoot,CShieldParams entry){
         freeValue(newID);
     }else{
         JsonValue *IDs_p = &apps_p->value.object->listeOfPair[indexApp].value;
-        size_t indexID = getIndexFromObjectWithKey(IDs_p->value.object,entry.id);
+        size_t indexID = getIndexFromObjectWithKey(IDs_p->value.object,entry->id);
         if(indexID == (size_t)-1){
             // L'ID n'existe pas
             JsonValue newID = initJsonValue(JSON_OBJECT);
@@ -105,18 +105,18 @@ int addEntry(JsonValue *vaultRoot,CShieldParams entry){
                 freeValue(newID);
                 LOG_ERROR("Filling of an object from an entry failed (fillUpWithEntry)");
                 return 1;
-            }else if(state == 2){
+            }else if(state == API_EMPTY_PWD){
                 freeValue(newID);
-                return 2;
+                return API_EMPTY_PWD;
             }
-            if(addToObject(IDs_p->value.object,entry.id,newID,IDs_p->value.object->nbOfElement)){
+            if(addToObject(IDs_p->value.object,entry->id,newID,IDs_p->value.object->nbOfElement)){
                 freeValue(newID);
                 LOG_ERROR("Adding a new value in an object failed (addToObject)");
                 return 1;
             }
             freeValue(newID);
         }else{  
-            return 3;
+            return API_ALREADY_EXISTS;
         }
     }
 
@@ -124,19 +124,19 @@ int addEntry(JsonValue *vaultRoot,CShieldParams entry){
 }
 
 
-int removeEntry(JsonValue *vaultRoot,CShieldParams entry,int* numberOfEntryRemoved){
+int removeEntry(JsonValue *vaultRoot,const CShieldParams* entry,int* numberOfEntryRemoved){
     if(vaultRoot == NULL || vaultRoot->type != JSON_OBJECT || numberOfEntryRemoved == NULL){
         LOG_ERROR("Corrupted pointer (vaultRoot == NULL,numberOfEntryRemoved == NULL or not an object)");
         return 1;
     }
-    if(entry.app == NULL){
+    if(entry->app == NULL){
         LOG_ERROR("App name null");
         return 1;
     }
     *numberOfEntryRemoved = 0;
     int state = 0;
     size_t indexor = 0;
-    if(isMatchingVersion(vaultRoot)){
+    if(isSupportedVersion(vaultRoot)){
         return 1;
     }
 
@@ -151,10 +151,10 @@ int removeEntry(JsonValue *vaultRoot,CShieldParams entry,int* numberOfEntryRemov
         LOG_ERROR("JSON of the vault altered - Application value is not an object");
         return 1;
     }
-    size_t indexApp = getIndexFromObjectWithKey(apps_p->value.object,entry.app);
+    size_t indexApp = getIndexFromObjectWithKey(apps_p->value.object,entry->app);
     if(indexApp == (size_t)-1){
         // L'app n'existe pas
-        return 2;
+        return API_NO_APP;
     }
 
     JsonValue *IDs_p = &apps_p->value.object->listeOfPair[indexApp].value;
@@ -162,9 +162,9 @@ int removeEntry(JsonValue *vaultRoot,CShieldParams entry,int* numberOfEntryRemov
         LOG_ERROR("JSON of the vault altered - ID value is not an object");
         return 1;
     }
-    if(entry.id == NULL){
+    if(entry->id == NULL){
         // On détruit TOUT l'app
-        *numberOfEntryRemoved = apps_p->value.object->listeOfPair[indexApp].value.value.object->nbOfElement;
+        *numberOfEntryRemoved = (int)apps_p->value.object->listeOfPair[indexApp].value.value.object->nbOfElement;
         state = removeFromObject(apps_p->value.object,indexApp);
         if(state == 1){
             LOG_ERROR("Removing a value in an object failed (removeFromObject)");
@@ -173,10 +173,10 @@ int removeEntry(JsonValue *vaultRoot,CShieldParams entry,int* numberOfEntryRemov
         return 0;
     }else{
         // On détruit un compte
-        size_t indexID = getIndexFromObjectWithKey(IDs_p->value.object,entry.id);
+        size_t indexID = getIndexFromObjectWithKey(IDs_p->value.object,entry->id);
         if(indexID == (size_t)-1){
             // L'ID n'existe pas
-            return 3;
+            return API_NO_ID;
         }
         *numberOfEntryRemoved = 1;
         state = removeFromObject(IDs_p->value.object,indexID);
@@ -191,23 +191,23 @@ int removeEntry(JsonValue *vaultRoot,CShieldParams entry,int* numberOfEntryRemov
                 return 1;
             }
             // Le nom de l'app existe deja
-            return 4;
+            return API_APP_REMOVED;
         }
     }
 
     return 0;
 }
 
-int modEntry(JsonValue *vaultRoot,CShieldParams entry,size_t* indexBadTag){
+int modEntry(JsonValue *vaultRoot,const CShieldParams* entry,size_t* indexBadTag){
     if(vaultRoot == NULL || vaultRoot->type != JSON_OBJECT){
         LOG_ERROR("Corrupted pointer (vaultRoot == NULL or not an object)");
         return 1;
     }
-    if(entry.newPassword == 1 && entry.pwd == NULL){
-        LOG_ERROR("Corrupted pointer (entry.newPassword == 1 but entry.pwd == NULL)");
+    if(entry->newPassword == 1 && entry->pwd == NULL){
+        LOG_ERROR("Corrupted pointer (entry->newPassword == 1 but entry->pwd == NULL)");
         return 1;
     }
-    if(entry.app == NULL){
+    if(entry->app == NULL){
         LOG_ERROR("App name null");
         return 1;
     }
@@ -218,7 +218,7 @@ int modEntry(JsonValue *vaultRoot,CShieldParams entry,size_t* indexBadTag){
 
     int state = 0;
     size_t indexor = 0;
-    if(isMatchingVersion(vaultRoot)){
+    if(isSupportedVersion(vaultRoot)){
         return 1;
     }
 
@@ -233,18 +233,18 @@ int modEntry(JsonValue *vaultRoot,CShieldParams entry,size_t* indexBadTag){
         LOG_ERROR("JSON of the vault altered - 'apps' value is not an object");
         return 1;
     }
-    size_t indexApp = getIndexFromObjectWithKey(apps_p->value.object,entry.app);
+    size_t indexApp = getIndexFromObjectWithKey(apps_p->value.object,entry->app);
     if(indexApp == (size_t)-1){
         // L'app n'existe pas
-        return 2;
+        return API_NO_APP;
     }
-    if(entry.newAppName != NULL){
-        if(getIndexFromObjectWithKey(apps_p->value.object,entry.newAppName) != (size_t)-1){
+    if(entry->newAppName != NULL){
+        if(getIndexFromObjectWithKey(apps_p->value.object,entry->newAppName) != (size_t)-1){
             // Nom d'app deja pris
-            return 4;
+            return API_APP_NAME_TAKEN;
         }
         JsonPair newPaire;
-        newPaire.key = entry.newAppName;
+        newPaire.key = entry->newAppName;
         newPaire.value = apps_p->value.object->listeOfPair[indexApp].value;
         state = modifyObject(apps_p->value.object,newPaire,indexApp);
         if(state == 1){
@@ -258,22 +258,22 @@ int modEntry(JsonValue *vaultRoot,CShieldParams entry,size_t* indexBadTag){
             LOG_ERROR("JSON of the vault altered - ID value is not an object");
             return 1;
         }
-        if(entry.id == NULL){
+        if(entry->id == NULL){
             LOG_ERROR("ID name null");
             return 1;
         }
-        size_t indexID = getIndexFromObjectWithKey(IDs_p->value.object,entry.id);
+        size_t indexID = getIndexFromObjectWithKey(IDs_p->value.object,entry->id);
         if(indexID == (size_t)-1){
             // L'ID n'existe pas
-            return 3;
+            return API_NO_ID;
         }
-        if(entry.newIDName != NULL){
-            if(getIndexFromObjectWithKey(IDs_p->value.object,entry.newIDName) != (size_t)-1){
+        if(entry->newIDName != NULL){
+            if(getIndexFromObjectWithKey(IDs_p->value.object,entry->newIDName) != (size_t)-1){
                 // Le nouvelle ID existe deja
-                return 5;
+                return API_ID_NAME_TAKEN;
             }
             JsonPair newPaire;
-            newPaire.key = entry.newIDName;
+            newPaire.key = entry->newIDName;
             newPaire.value = IDs_p->value.object->listeOfPair[indexID].value;
             state = modifyObject(IDs_p->value.object,newPaire,indexID);
             if(state == 1){
@@ -283,7 +283,7 @@ int modEntry(JsonValue *vaultRoot,CShieldParams entry,size_t* indexBadTag){
             return 0;
         }else{
             JsonObject* selectedObject = IDs_p->value.object->listeOfPair[indexID].value.value.object;
-            if(entry.note != NULL){
+            if(entry->note != NULL){
                 size_t indexNote = getIndexFromObjectWithKey(selectedObject,"note");
                 if(indexNote == (size_t)-1){
                     LOG_ERROR("JSON of the vault altered - key 'note' not found");
@@ -291,39 +291,39 @@ int modEntry(JsonValue *vaultRoot,CShieldParams entry,size_t* indexBadTag){
                 }
 
                 JsonValue note_v;
-                if(newJsonString(&note_v,entry.note)){
-                    LOG_ERROR("newJsonValue failed (newJsonString(&note_v,entry.note))");
+                if(newJsonString(&note_v,entry->note)){
+                    LOG_ERROR("newJsonValue failed (newJsonString(&note_v,entry->note))");
                     return 1;
                 }
                 freeValue(selectedObject->listeOfPair[indexNote].value);
                 selectedObject->listeOfPair[indexNote].value = note_v;
             }
-            if(entry.newPassword == 1){
-                state = modPassword(selectedObject,entry.pwd);
+            if(entry->newPassword == 1){
+                state = modPassword(selectedObject,entry->pwd);
                 if(state == 1){
                     return 1;
-                }else if(state == 2){
+                }else if(state == API_EMPTY_PWD){
                     // Nouveau mot de passe vide
-                    return 6;
+                    return API_NEW_PWD_EMPTY;
                 }
             }
-            if(entry.tags != NULL){
+            if(entry->tags.items != NULL){
                 size_t indexTags = getIndexFromObjectWithKey(selectedObject,"tags");
                 if(indexTags == (size_t)-1){
                     LOG_ERROR("JSON of the vault altered - key 'tags' not found");
                     return 1;
                 }
 
-                if(entry.tagsMethode == 1){
+                if(entry->tagsMethod == TAGS_REPLACE){
                     JsonValue newTags = initJsonValue(JSON_ARRAY);
                     if(newJsonArray(&newTags)){
                         LOG_ERROR("Creation of an array failed (newJsonArray)");
                         return 1;
                     }
-                    for(size_t i=0;i<entry.nbOfTags;i++){
+                    for(size_t i=0;i<entry->tags.count;i++){
                         JsonValue tag;
-                        if(newJsonString(&tag,entry.tags[i])){
-                            LOG_ERROR("newJsonValue failed (newJsonString(&tag,entry.tags[i]))");
+                        if(newJsonString(&tag,entry->tags.items[i])){
+                            LOG_ERROR("newJsonValue failed (newJsonString(&tag,entry->tags.items[i]))");
                             freeValue(newTags);
                             return 1;
                         }
@@ -338,19 +338,19 @@ int modEntry(JsonValue *vaultRoot,CShieldParams entry,size_t* indexBadTag){
                     // Affectation du nouvelle array -> On écrase l'ancien !!! 
                     freeValue(selectedObject->listeOfPair[indexTags].value);
                     selectedObject->listeOfPair[indexTags].value.value.array = newTags.value.array;
-                }else if(entry.tagsMethode == 2){
-                    size_t nomberDeTag = selectedObject->listeOfPair[indexTags].value.value.array->nbOfElement;
-                    for(size_t i = nomberDeTag;i<nomberDeTag+entry.nbOfTags;i++){
+                }else if(entry->tagsMethod == TAGS_ADD){
+                    size_t numberOfTags = selectedObject->listeOfPair[indexTags].value.value.array->nbOfElement;
+                    for(size_t i = numberOfTags;i<numberOfTags+entry->tags.count;i++){
                         JsonValue newtag;
-                        if(newJsonString(&newtag,entry.tags[i-nomberDeTag])){
-                            LOG_ERROR("newJsonValue failed (newJsonString(&newtag,entry.tags[i-nomberDeTag]))");
+                        if(newJsonString(&newtag,entry->tags.items[i-numberOfTags])){
+                            LOG_ERROR("newJsonValue failed (newJsonString(&newtag,entry->tags.items[i-numberOfTags]))");
                             return 1;
                         }
                         if(getIndexFromArray(selectedObject->listeOfPair[indexTags].value.value.array,newtag) != (size_t)-1){
                             // Le tag existe deja
                             freeValue(newtag);
-                            *indexBadTag = i-nomberDeTag;
-                            return 7;
+                            *indexBadTag = i-numberOfTags;
+                            return API_TAG_ALREADY_HERE;
                         }
                         state = addToArray(selectedObject->listeOfPair[indexTags].value.value.array,newtag,i);
                         freeValue(newtag);
@@ -359,11 +359,11 @@ int modEntry(JsonValue *vaultRoot,CShieldParams entry,size_t* indexBadTag){
                             return 1;
                         }
                     }
-                }else if(entry.tagsMethode == 3){
-                    for(size_t i = 0;i<entry.nbOfTags;i++){
+                }else if(entry->tagsMethod == TAGS_REMOVE){
+                    for(size_t i = 0;i<entry->tags.count;i++){
                         JsonValue targetTag;
-                        if(newJsonString(&targetTag,entry.tags[i])){
-                            LOG_ERROR("newJsonValue failed (newJsonString(&targetTag,entry.tags[i]))");
+                        if(newJsonString(&targetTag,entry->tags.items[i])){
+                            LOG_ERROR("newJsonValue failed (newJsonString(&targetTag,entry->tags.items[i]))");
                             return 1;
                         }
                         size_t indexToErase = getIndexFromArray(selectedObject->listeOfPair[indexTags].value.value.array,targetTag);
@@ -371,7 +371,7 @@ int modEntry(JsonValue *vaultRoot,CShieldParams entry,size_t* indexBadTag){
                         if(indexToErase == (size_t)-1){
                             // Le tag n'existe pas
                             *indexBadTag = i;
-                            return 8;
+                            return API_TAG_NOT_HERE;
                         }
                         state = removeFromArray(selectedObject->listeOfPair[indexTags].value.value.array,indexToErase);
                         if(state == 1){
@@ -402,7 +402,7 @@ int modEntry(JsonValue *vaultRoot,CShieldParams entry,size_t* indexBadTag){
 int modPassword(JsonObject *obj,char* newPassword){
     int state = 0;
     if(bt_strlen(newPassword) == 0){
-        return 2;
+        return API_EMPTY_PWD;
     }
     size_t indexPassword = getIndexFromObjectWithKey(obj,"password");
     if(indexPassword == (size_t)-1){
@@ -600,7 +600,7 @@ int getEntry(JsonValue entries,CShieldEntry *e,int show){
     return 0;
 }
 
-int getAllFromApp(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,CShieldParams p){
+int getAllFromApp(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,const CShieldParams* p){
     if(vaultRoot == NULL || vaultRoot->type != JSON_OBJECT){
         LOG_ERROR("Corrupted pointer (vaultRoot == NULL or not an object)");
         return 1;
@@ -609,7 +609,7 @@ int getAllFromApp(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,CS
         LOG_ERROR("Corrupted pointer (e == NULL)");
         return 1;
     }
-    if(p.app == NULL){
+    if(p->app == NULL){
         LOG_ERROR("App name not provided (e->app == NULL)");
         return 1;
     }
@@ -619,7 +619,7 @@ int getAllFromApp(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,CS
     }
 
     size_t indexor = 0;
-    if(isMatchingVersion(vaultRoot)){
+    if(isSupportedVersion(vaultRoot)){
         return 1;
     }
 
@@ -635,10 +635,10 @@ int getAllFromApp(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,CS
     }
 
     // L'app existe ?
-    size_t indexApp = getIndexFromObjectWithKey(apps_v->value.object,p.app);
+    size_t indexApp = getIndexFromObjectWithKey(apps_v->value.object,p->app);
     if(indexApp == (size_t)-1){
         // L'app n'existe pas 
-        return 2;
+        return API_NO_APP;
     }
     JsonValue* entry_v = &apps_v->value.object->listeOfPair[indexApp].value;
     if(entry_v->type != JSON_OBJECT){
@@ -655,7 +655,7 @@ int getAllFromApp(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,CS
     }
     for(size_t i=0;i<*numberOfEntry;i++){
         (*e)[i] = (CShieldEntry){0};
-        int state = getEntry(entry_v->value.object->listeOfPair[i].value,&(*e)[i],p.show);
+        int state = getEntry(entry_v->value.object->listeOfPair[i].value,&(*e)[i],p->show);
         if(state == 1){
             for(size_t j=0;j<=i;j++){
                 nukeString((*e)[j].pwd,bt_strlen((*e)[j].pwd));
@@ -668,7 +668,7 @@ int getAllFromApp(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,CS
             return 1;
         }
 
-        if(bt_strcpy(&(*e)[i].app,p.app)){
+        if(bt_strcpy(&(*e)[i].app,p->app)){
             for(size_t j=0;j<=i;j++){
                 nukeString((*e)[j].pwd,bt_strlen((*e)[j].pwd));
                 bt_deepFree((*e)[j].nbOfTags,(void**)(*e)[j].tags);
@@ -695,7 +695,7 @@ int getAllFromApp(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,CS
     return 0;
 }
 
-int getSingleEntry(JsonValue* vaultRoot,CShieldEntry* e,CShieldParams p){
+int getSingleEntry(JsonValue* vaultRoot,CShieldEntry* e,const CShieldParams* p){
     if(vaultRoot == NULL || vaultRoot->type != JSON_OBJECT){
         LOG_ERROR("Corrupted pointer (vaultRoot == NULL or not an object)");
         return 1;
@@ -704,17 +704,17 @@ int getSingleEntry(JsonValue* vaultRoot,CShieldEntry* e,CShieldParams p){
         LOG_ERROR("Corrupted pointer (e == NULL)");
         return 1;
     }
-    if(p.app == NULL){
+    if(p->app == NULL){
         LOG_ERROR("App name not provided (e->app == NULL)");
         return 1;
     }
-    if(p.id == NULL){
+    if(p->id == NULL){
         LOG_ERROR("ID not provided (e->id == NULL)");
         return 1;
     }
 
     size_t indexor = 0;
-    if(isMatchingVersion(vaultRoot)){
+    if(isSupportedVersion(vaultRoot)){
         return 1;
     }
 
@@ -730,10 +730,10 @@ int getSingleEntry(JsonValue* vaultRoot,CShieldEntry* e,CShieldParams p){
         return 1;
     }
     // L'app existe ?
-    size_t indexApp = getIndexFromObjectWithKey(apps_v->value.object,p.app);
+    size_t indexApp = getIndexFromObjectWithKey(apps_v->value.object,p->app);
     if(indexApp == (size_t)-1){
         // L'app n'existe pas 
-        return 2;
+        return API_NO_APP;
     }
     JsonValue* entry_v = &apps_v->value.object->listeOfPair[indexApp].value;
     if(entry_v->type != JSON_OBJECT){
@@ -741,17 +741,17 @@ int getSingleEntry(JsonValue* vaultRoot,CShieldEntry* e,CShieldParams p){
         return 1;
     }
     // L'ID existe ?
-    size_t indexID = getIndexFromObjectWithKey(entry_v->value.object,p.id);
+    size_t indexID = getIndexFromObjectWithKey(entry_v->value.object,p->id);
     if(indexID == (size_t)-1){
         // L'ID n'existe pas 
-        return 3;
+        return API_NO_ID;
     }
     // On a les index pour recup l'entrie
-    if(getEntry(entry_v->value.object->listeOfPair[indexID].value,e,p.show)){
+    if(getEntry(entry_v->value.object->listeOfPair[indexID].value,e,p->show)){
         LOG_ERROR("Filling of an entry failed (getEntry)");
         return 1;
     }
-    if(bt_strcpy(&e->app,p.app)){
+    if(bt_strcpy(&e->app,p->app)){
         LOG_ERROR("Copy of a string failed (bt_strcpy)");
         nukeString(e->pwd,bt_strlen(e->pwd));
         bt_deepFree(e->nbOfTags,(void**)e->tags);
@@ -759,7 +759,7 @@ int getSingleEntry(JsonValue* vaultRoot,CShieldEntry* e,CShieldParams p){
         *e = (CShieldEntry){0};
         return 1;
     }
-    if(bt_strcpy(&e->id,p.id)){
+    if(bt_strcpy(&e->id,p->id)){
         LOG_ERROR("Copy of a string failed (bt_strcpy)");
         nukeString(e->pwd,bt_strlen(e->pwd));
         bt_deepFree(e->nbOfTags,(void**)e->tags);
@@ -771,7 +771,7 @@ int getSingleEntry(JsonValue* vaultRoot,CShieldEntry* e,CShieldParams p){
     return 0;
 }
 
-int getMatchingTags(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,CShieldParams p){
+int getMatchingTags(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,const CShieldParams* p){
     if(vaultRoot == NULL || vaultRoot->type != JSON_OBJECT){
         LOG_ERROR("Corrupted pointer (vaultRoot == NULL or not an object)");
         return 1;
@@ -784,11 +784,11 @@ int getMatchingTags(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,
         LOG_ERROR("Corrupted pointer (numberOfEntry == NULL)");
         return 1;
     }
-    if(p.tags == NULL){
-        LOG_ERROR("Corrupted pointer (p.tags == NULL)");
+    if(p->tags.items == NULL){
+        LOG_ERROR("Corrupted pointer (p->tags.items == NULL)");
         return 1;
     }
-    if(p.nbOfTags == 0){
+    if(p->tags.count == 0){
         LOG_ERROR("No tags provided");
         return 1;
     }
@@ -797,7 +797,7 @@ int getMatchingTags(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,
     *e = NULL;
     size_t indexor = 0;
     int state = 0;
-    if(isMatchingVersion(vaultRoot)){
+    if(isSupportedVersion(vaultRoot)){
         return 1;
     }
 
@@ -840,7 +840,7 @@ int getMatchingTags(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,
             }
             char* idName_p = IDs_p->value.object->listeOfPair[j].key;
             CShieldEntry buffer_e = {0};
-            state = getEntry(*Entries_p,&buffer_e,p.show);
+            state = getEntry(*Entries_p,&buffer_e,p->show);
             if(state == 1){
                 for(size_t k=0;k<*numberOfEntry;k++){
                     bt_freeCShieldEntry(&(*e)[k]);
@@ -850,7 +850,7 @@ int getMatchingTags(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,
                 *numberOfEntry = 0;
                 return 1;
             }
-            state = isOneTagsMatching(buffer_e.tags,buffer_e.nbOfTags,p.tags,p.nbOfTags,p.OpeLogTAGS);
+            state = isOneTagsMatching(buffer_e.tags,buffer_e.nbOfTags,p->tags.items,p->tags.count,p->tags.op);
             if(state == 1){
                 if(unescapeString(&buffer_e.app,appName_p) == 1){
                     LOG_ERROR("Decoding of a string failed (unescapeString)");
@@ -899,7 +899,7 @@ int getMatchingTags(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,
     return 0;
 }
 
-int getMatchingWord(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,CShieldParams p){
+int getMatchingWord(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,const CShieldParams* p){
         if(vaultRoot == NULL || vaultRoot->type != JSON_OBJECT){
         LOG_ERROR("Corrupted pointer (vaultRoot == NULL or not an object)");
         return 1;
@@ -912,11 +912,11 @@ int getMatchingWord(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,
         LOG_ERROR("Corrupted pointer (numberOfEntry == NULL)");
         return 1;
     }
-    if(p.searchedWords == NULL){
-        LOG_ERROR("Corrupted pointer (p.searchedWords == NULL)");
+    if(p->searchedWords.items == NULL){
+        LOG_ERROR("Corrupted pointer (p->searchedWords.items == NULL)");
         return 1;
     }
-    if(p.nbOfSearchedWord == 0){
+    if(p->searchedWords.count == 0){
         LOG_ERROR("No word provided");
         return 1;
     }
@@ -924,7 +924,7 @@ int getMatchingWord(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,
     *e = NULL;
     size_t indexor = 0;
     int state = 0;
-    if(isMatchingVersion(vaultRoot)){
+    if(isSupportedVersion(vaultRoot)){
         return 1;
     }
 
@@ -966,7 +966,7 @@ int getMatchingWord(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,
             }
             char* idName_p = IDs_p->value.object->listeOfPair[j].key;
             CShieldEntry buffer_e = {0};
-            state = getEntry(*Entries_p,&buffer_e,p.show);
+            state = getEntry(*Entries_p,&buffer_e,p->show);
             if(state == 1){
                 for(size_t k=0;k<*numberOfEntry;k++){
                     bt_freeCShieldEntry(&(*e)[k]);
@@ -999,7 +999,7 @@ int getMatchingWord(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,
                 *numberOfEntry = 0;
                 return 1;
             }
-            state = isOneWordMatching(p.searchedWords,p.nbOfSearchedWord,buffer_e,p.OpeLogWORD,&buffer_e.matchingSrc);
+            state = isOneWordMatching(p->searchedWords.items,p->searchedWords.count,buffer_e,p->searchedWords.op,&buffer_e.matchingSrc);
             if(state == -1){
                 bt_freeCShieldEntry(&buffer_e);
                 for(size_t k=0;k<*numberOfEntry;k++){
@@ -1048,7 +1048,7 @@ int getCShieldAllAppsInfo(JsonValue* vaultRoot,CShieldAppInfo** apps,size_t* num
 
     *apps = NULL; *numberOfApps = 0;
     size_t indexor = 0;
-    if(isMatchingVersion(vaultRoot)){
+    if(isSupportedVersion(vaultRoot)){
         return 1;
     }
 
@@ -1180,7 +1180,7 @@ int getCShieldAppInfo(JsonValue* app,CShieldAppInfo* info){
     return 0;
 }
 
-int getCShieldPasswordHistory (JsonValue* vaultRoot,CShieldEntry* e,CShieldParams p){
+int getCShieldPasswordHistory (JsonValue* vaultRoot,CShieldEntry* e,const CShieldParams* p){
         if(vaultRoot == NULL || vaultRoot->type != JSON_OBJECT){
         LOG_ERROR("Corrupted pointer (vaultRoot == NULL or not an object)");
         return 1;
@@ -1189,17 +1189,17 @@ int getCShieldPasswordHistory (JsonValue* vaultRoot,CShieldEntry* e,CShieldParam
         LOG_ERROR("Corrupted pointer (e == NULL)");
         return 1;
     }
-    if(p.app == NULL){
+    if(p->app == NULL){
         LOG_ERROR("App name not provided (e->app == NULL)");
         return 1;
     }
-    if(p.id == NULL){
+    if(p->id == NULL){
         LOG_ERROR("ID not provided (e->id == NULL)");
         return 1;
     }
 
     size_t indexor = 0;
-    if(isMatchingVersion(vaultRoot)){
+    if(isSupportedVersion(vaultRoot)){
         return 1;
     }
 
@@ -1215,10 +1215,10 @@ int getCShieldPasswordHistory (JsonValue* vaultRoot,CShieldEntry* e,CShieldParam
         return 1;
     }
     // L'app existe ?
-    size_t indexApp = getIndexFromObjectWithKey(apps_v->value.object,p.app);
+    size_t indexApp = getIndexFromObjectWithKey(apps_v->value.object,p->app);
     if(indexApp == (size_t)-1){
         // L'app n'existe pas 
-        return 2;
+        return API_NO_APP;
     }
     JsonValue* IDs_v = &apps_v->value.object->listeOfPair[indexApp].value;
     if(IDs_v->type != JSON_OBJECT){
@@ -1226,10 +1226,10 @@ int getCShieldPasswordHistory (JsonValue* vaultRoot,CShieldEntry* e,CShieldParam
         return 1;
     }
     // L'ID existe ?
-    size_t indexID = getIndexFromObjectWithKey(IDs_v->value.object,p.id);
+    size_t indexID = getIndexFromObjectWithKey(IDs_v->value.object,p->id);
     if(indexID == (size_t)-1){
         // L'ID n'existe pas 
-        return 3;
+        return API_NO_ID;
     }
     JsonValue* entry_v = &IDs_v->value.object->listeOfPair[indexID].value;
     if(entry_v->type != JSON_OBJECT){
@@ -1250,7 +1250,7 @@ int getCShieldPasswordHistory (JsonValue* vaultRoot,CShieldEntry* e,CShieldParam
     if(getEntry(*entry_v,e,1)){ 
         return 1;
     }
-    if(bt_strcpy(&e->app,p.app) || bt_strcpy(&e->id,p.id)){
+    if(bt_strcpy(&e->app,p->app) || bt_strcpy(&e->id,p->id)){
         bt_freeCShieldEntry(e);
         return 1;
     }
@@ -1335,45 +1335,55 @@ int getTime(char** dest){
     return 0;
 }
 
-size_t getTagIndex(JsonArray* ary,char* tag){
-    if(ary == NULL || tag == NULL){
-        return (size_t)-1;
-    }
-
-    for(size_t i = 0;i<ary->nbOfElement;i++){
-        if(bt_strcmp(ary->listeOfValue[i].value.string,tag) == 0){
-            return i;
-        }
-    }
-
-    return (size_t)-1;
-}
-
-
 double getVersionVault(JsonValue vaultRoot){
+    if(vaultRoot.type != JSON_OBJECT){
+        LOG_ERROR("JSON of the vault altered - root is not an object");
+        return -1;
+    }
     size_t indexVersion = getIndexFromObjectWithKey(vaultRoot.value.object,"version");
     if(indexVersion == (size_t) -1){
         LOG_ERROR("JSON of the vault altered - key 'version' not found");
         return -1;
     }
+    if(vaultRoot.value.object->listeOfPair[indexVersion].value.type != JSON_DECIMAL){
+        LOG_ERROR("JSON of the vault altered - value of 'version' is not a decimal");
+        return -1;
+    }
     return vaultRoot.value.object->listeOfPair[indexVersion].value.value.decimal;
 }
 
-int isMatchingVersion(JsonValue* vaultRoot){
-    double versionCShield = getVersionCShield();
-    if(versionCShield == -1){
-        LOG_ERROR("Impossible to fetch the version of CShield");
+int isSupportedVersion(JsonValue* vaultRoot){
+    if(vaultRoot == NULL){
+        LOG_ERROR("Corrupted pointer (vaultRoot == NULL)");
         return 1;
     }
     double versionVault = getVersionVault(*vaultRoot);
     if(versionVault == -1){
         LOG_ERROR("Impossible to fetch the version of the vault");
         return 1;
-    }else if(versionCShield != versionVault){
-        LOG_ERROR("CShield and vault versions are different");
-        return 1;
+    }else if(versionVault > VERSION_CSHIELD){
+        return API_NEWER_VAULT;     // pas une erreur interne : l'appelant le dit à l'utilisateur
     }
 
+    return 0;
+}
+
+int setVaultVersion(JsonValue* vaultRoot){
+    if(vaultRoot == NULL || vaultRoot->type != JSON_OBJECT){
+        LOG_ERROR("Corrupted pointer (vaultRoot == NULL or not an object)");
+        return 1;
+    }
+    size_t indexVersion = getIndexFromObjectWithKey(vaultRoot->value.object,"version");
+    if(indexVersion == (size_t)-1){
+        LOG_ERROR("JSON of the vault altered - key 'version' not found");
+        return 1;
+    }
+    JsonValue* version = &vaultRoot->value.object->listeOfPair[indexVersion].value;
+    if(version->type != JSON_DECIMAL){
+        LOG_ERROR("JSON of the vault altered - value of 'version' is not a decimal");
+        return 1;
+    }
+    version->value.decimal = VERSION_CSHIELD;     // un décimal : rien à allouer, on écrit directement
     return 0;
 }
 
@@ -1435,7 +1445,7 @@ int isOneWordMatching(char** listeOfWord,size_t nbOfWord,CShieldEntry entry,char
                 founded = 1;
             }
         }
-        numberOfFounded += founded;
+        numberOfFounded += (size_t)founded;
     }
 
     int isMatching = 0;
@@ -1556,40 +1566,40 @@ int generateNewBlankEntry(JsonObject* objDest){
     return 0;
 }
 
-int fillUpWithEntry(JsonObject* obj,CShieldParams entry){
+int fillUpWithEntry(JsonObject* obj,const CShieldParams* entry){
     if(obj == NULL){
         LOG_ERROR("Corrupted pointer (obj == NULL)");
         return 1;
     }
 
     int state = 0;
-    if(entry.pwd != NULL){
-        state = modPassword(obj,entry.pwd);
+    if(entry->pwd != NULL){
+        state = modPassword(obj,entry->pwd);
         if(state == 1){
             LOG_ERROR("Modification of password failed (modPassword)");
             return 1;
-        }else if(state == 2){
+        }else if(state == API_EMPTY_PWD){
             LOG_ERROR("Empty password recorded");
-            return 2;
+            return API_EMPTY_PWD;
         }
     }
 
-    if(entry.note != NULL){
+    if(entry->note != NULL){
         size_t indexNote = getIndexFromObjectWithKey(obj,"note");
         if(indexNote == (size_t)-1){
             LOG_ERROR("JSON altered or corrupted, key 'note' not found");
             return 1;
         }
         JsonValue note_v;
-        if(newJsonString(&note_v,entry.note)){
-            LOG_ERROR("newJsonValue failed (newJsonString(&note_v,entry.note))");
+        if(newJsonString(&note_v,entry->note)){
+            LOG_ERROR("newJsonValue failed (newJsonString(&note_v,entry->note))");
             return 1;
         }
         freeValue(obj->listeOfPair[indexNote].value);
         obj->listeOfPair[indexNote].value = note_v;
     }
 
-    if(entry.tags != NULL){
+    if(entry->tags.items != NULL){
         size_t indexTags = getIndexFromObjectWithKey(obj,"tags");
         if(indexTags == (size_t)-1){
             LOG_ERROR("JSON altered or corrupted, key 'tags' not found");
@@ -1601,10 +1611,10 @@ int fillUpWithEntry(JsonObject* obj,CShieldParams entry){
             LOG_ERROR("Creation of an array failed (newJsonArray)");
             return 1;
         }
-        for(size_t i=0;i< entry.nbOfTags;i++){
+        for(size_t i=0;i< entry->tags.count;i++){
             JsonValue tag_v;
-            if(newJsonString(&tag_v,entry.tags[i])){
-                LOG_ERROR("newJsonValue failed (newJsonString(&tag_v,entry.tags[i]))");
+            if(newJsonString(&tag_v,entry->tags.items[i])){
+                LOG_ERROR("newJsonValue failed (newJsonString(&tag_v,entry->tags.items[i]))");
                 freeValue(newArray);
                 return 1;
             }

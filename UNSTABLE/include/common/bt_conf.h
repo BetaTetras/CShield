@@ -9,17 +9,21 @@
 int getCShieldDir(char** pathDest);
 int getConfPath(char** dest);
 int getConf(JsonValue* destConf);
+// 0 si conf.json se lit (et le garde en mémoire pour les getters), 1 sinon (raison dans error.log)
+int isConfReadable(void);
 int getDefaultVault(char** dest);
-double getVersionCShield(void);
 int getVaultsPath(char** dest);
 int getErrorLogPath(char** dest);
 int getActionLoggerPath(char** dest);
-int getPBKDF2Tours(int* dest);
+int getPBKDF2Iterations(int* dest);
 int isActionLoggerActivated(void);
-int isValidePaht(const char* path);                                   // forme du chemin (UTF-8), pas l'existence : 0 valide, 1 NULL, 2 trop long, 3 vide, 4 pas absolu, 5 caractère interdit
+int isValidPath(const char* path);                                   // forme du chemin (UTF-8), pas l'existence : 0 valide, 1 NULL, 2 trop long, 3 vide, 4 pas absolu, 5 caractère interdit
 int isFancyActivated(void);                                           // "fancy" de conf.json : 1 affichage en boîtes, 0 affichage simple, -1 erreur (error.log)
-int isValideFolder(const char* path);                                 // dossier qui existe et s'ouvre (opendir) : 0 si OK, 1 sinon
-int isValideFile(const char* path);                                   // fichier ouvrable en ajout (le crée s'il n'existe pas) : 0 si OK, 1 sinon
+int isValidFolder(const char* path);                                 // dossier qui existe et s'ouvre (opendir) : 0 si OK, 1 sinon
+int isValidFile(const char* path);                                   // fichier ouvrable en ajout (le crée s'il n'existe pas) : 0 si OK, 1 sinon
+// Toutes les valeurs de conf.json dans conf (chaînes allouées, en UTF-8, libérer avec bt_freeCShieldConf).
+// pbkdf2_iterations hors de 0..INT_MAX : 0. Renvoie 0 si OK, 1 erreur (écrite dans error.log, conf déjà libéré).
+int readConfStruct(CShieldConf* conf);
 int getGenParam(GenParameter* p);                                     // remplit p depuis "generator" de conf.json : 0 si OK, 1 sinon
 int setUpNewConf(CShieldConf newConf);
 int writeConf(const JsonValue* newConf);                              // réécrit conf.json via un .tmp puis un rename : 0 si OK, 1 sinon (ancien fichier intact)

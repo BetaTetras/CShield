@@ -9,15 +9,31 @@ void bt_logError(const char* file, int line, const char* func, const char* reaso
 // Sans ';' final : file, line et func sont ceux de l'endroit où la macro est utilisée.
 #define LOG_ERROR(reason) bt_logError(__FILE__, __LINE__, __func__, reason)
 
+// Actions passées à bt_logAction (le caractère est aussi le symbole écrit dans le journal : [+], [-]...)
+#define ACTION_ADD             '+'     // entrée ajoutée
+#define ACTION_DELETE          '-'     // entrée(s) supprimée(s)
+#define ACTION_MODIFY          '*'     // entrée modifiée
+#define ACTION_VAULT_PWD       '!'     // mot de passe du vault changé
+#define ACTION_WRONG_PWD       '@'     // mauvais mot de passe
+#define ACTION_VAULT_CREATED   'v'     // vault créé
+
+// Actions passées à bt_logVaultAction (entre crochets : le symbole écrit dans le journal)
+#define ACTION_DECRYPT         'd'     // [>] decrypt
+#define ACTION_ENCRYPT         'e'     // [<] encrypt, vault créé
+#define ACTION_ENCRYPT_REPLACE 'E'     // [<] encrypt --replace, vault remplacé
+#define ACTION_REMOVE          'x'     // [x] remove
+#define ACTION_RENAME          'r'     // [~] rename
+#define ACTION_COPY            'c'     // [=] copy
+
 // Écrit une ligne dans le fichier log_action_path de conf.json, seulement si log_action vaut true (sinon ne fait rien).
-// methode : '+' ajout, '-' suppression, '*' modification, '!' mot de passe du vault changé, '@' mauvais mot de passe, 'v' vault créé (écrit [v]).
+// method : '+' ajout, '-' suppression, '*' modification, '!' mot de passe du vault changé, '@' mauvais mot de passe, 'v' vault créé (écrit [v]).
 // numberOfModif n'est utilisé que pour '-' (nombre d'entrées supprimées). Ne jamais y mettre de secret (pwd, app, id, note).
-void bt_logAction(char methode,char* vault,int numberOfModif);
+void bt_logAction(char method,const char* vault,int numberOfModif);
 
 // Même fichier, pour les actions sur un vault entier. target : fichier JSON ou nouveau nom (ignoré pour 'x', NULL affiche '?').
-// methode : 'd' decrypt [>], 'e' encrypt (vault créé) [<], 'E' encrypt --replace (vault remplacé) [<],
+// method : 'd' decrypt [>], 'e' encrypt (vault créé) [<], 'E' encrypt --replace (vault remplacé) [<],
 //           'x' remove [x], 'r' rename [~], 'c' copy [=]. Ne jamais y mettre de secret.
-void bt_logVaultAction(char methode,const char* vault,const char* target);
+void bt_logVaultAction(char method,const char* vault,const char* target);
 
 // Découpe une ligne du journal des actions : [+] - 2026-12-12 15:27:19 - "vault" - action (avec son '\n' final).
 // 0 OK, 1 erreur système, 2 ligne abîmée (à ignorer). date, vault et action sont à libérer dans tous les cas (NULL si pas remplis).
@@ -53,7 +69,7 @@ int applyFilterActionLog(CShieldLogFilter filter,CShieldLogAction* old,size_t ol
 // Mêmes valeurs de retour que applyFilterActionLog.
 int applyFilterErrorLog(CShieldLogFilter filter,CShieldLogError* old,size_t old_size,CShieldLogError** new,size_t* new_size);
 
-int isValideDate(const char* date);     // 1 si "AAAA-MM-JJ", 0 sinon
+int isValidDate(const char* date);     // 1 si "AAAA-MM-JJ", 0 sinon
 
 #endif
 

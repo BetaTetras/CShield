@@ -13,5 +13,7 @@ void bt_multiFreeValue(size_t numberToFree,...);
 void bt_freeCShieldEntry(CShieldEntry *entry);
 void bt_freeCShieldAppInfo(CShieldAppInfo* info);
 void bt_freeCShieldConf(CShieldConf* conf);
+void bt_freeCShieldTermList(CShieldTermList* list);   // libère items, remet items à NULL et count à 0
+void bt_freeCShieldParams(CShieldParams* p);          // efface (nukeString) puis libère pwd, libère vault, tags et searchedWords
 
 #endif

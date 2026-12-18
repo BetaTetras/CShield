@@ -48,10 +48,11 @@ START_BUILD=$(nowMs)
 if [ "${FAST:-0}" = "1" ]; then
     $MAKE -s -C "$ROOT" BUILD="$T/build" CLI="$T/cshield$EXE" >"$T/make.txt" 2>&1
 else
+    # -O1 -g : lignes exactes dans les rapports. Pas de durcissement : ASan vérifie déjà la mémoire (et mieux)
     SAN="-fsanitize=address,undefined -fno-omit-frame-pointer"
     $MAKE -s -C "$ROOT" BUILD="$T/build" CLI="$T/cshield$EXE" \
-        CFLAGS="-std=c11 -Wall -Wextra -O1 -g $SAN -Iinclude/CSON -Iinclude/AES-256-GCM -Iinclude/common" \
-        LDLIBS="$SAN" >"$T/make.txt" 2>&1
+        CFLAGS="-std=c11 -g $SAN -Iinclude/CSON -Iinclude/AES-256-GCM -Iinclude/common" \
+        OPT="-O1" HARDEN="" LDLIBS="$SAN" >"$T/make.txt" 2>&1
 fi
 if [ $? -ne 0 ]; then
     cat "$T/make.txt"

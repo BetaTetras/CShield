@@ -113,7 +113,7 @@ static int readLineNoTerminal(char** dest){
         }
 
         // On désactive les flag q'on veut pas
-        DWORD nouveauMode = ancienMode & ~(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT | ENABLE_PROCESSED_INPUT);
+        DWORD nouveauMode = ancienMode & ~(DWORD)(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT | ENABLE_PROCESSED_INPUT);
         SetConsoleMode(hIn, nouveauMode);
 
         size_t len_mdp = 0;
@@ -139,7 +139,7 @@ static int readLineNoTerminal(char** dest){
                 
                 return 1;
             }
-            uc = c;
+            uc = (unsigned char)c;
 
             if (uc == '\r') { // Entrée
                 break;                      
@@ -175,7 +175,7 @@ static int readLineNoTerminal(char** dest){
                 nukeString(*dest, size);
                 free(*dest);
                 *dest = tmp;
-                (*dest)[len_mdp-1] = uc;
+                (*dest)[len_mdp-1] = (char)uc;
                 putchar('*');
                 fflush(stdout);
             }
@@ -218,7 +218,7 @@ static int readLineNoTerminal(char** dest){
         }
 
         nouveau = ancien;
-        nouveau.c_lflag &= ~(ICANON | ECHO | ISIG);
+        nouveau.c_lflag &= ~(tcflag_t)(ICANON | ECHO | ISIG);
         nouveau.c_cc[VMIN] = 1;
         nouveau.c_cc[VTIME] = 0;
 
@@ -246,7 +246,7 @@ static int readLineNoTerminal(char** dest){
                 
                 return 1;
             }
-            uc = c;
+            uc = (unsigned char)c;
 
             if (uc == '\r' || uc == '\n') { // Entrée
                 break;                      
@@ -304,7 +304,7 @@ static int readLineNoTerminal(char** dest){
                 nukeString(*dest, size);
                 free(*dest);
                 *dest = tmp;
-                (*dest)[len_mdp-1] = uc;
+                (*dest)[len_mdp-1] = (char)uc;
                 if((uc & 0xC0) != 0x80){ // Une seule étoile par caractère, même sur plusieurs octets
                     putchar('*');
                     fflush(stdout);

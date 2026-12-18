@@ -5,7 +5,7 @@
 #include "bt_string.h"
 #include "bt_log.h"
 
-// len = lenght
+// len = length
 size_t bt_strlen(const char* str){
     if(str == NULL){
         return 0;
@@ -30,8 +30,8 @@ int bt_strcmp(const char* str1,const char* str2){
     size_t size_1 = bt_strlen(str1);
 
     for(size_t i=0;i <= size_1;i++){
-        unsigned char c1 = str1[i];
-        unsigned char c2 = str2[i];
+        unsigned char c1 = (unsigned char)str1[i];
+        unsigned char c2 = (unsigned char)str2[i];
         if(c1 == c2){
             continue;
         }else if(c1 > c2){
@@ -49,7 +49,7 @@ int bt_strpbrk(const char* str,const char* list){
     for(size_t i = 0;i<len_str;i++){
         for(size_t j=0;j<len_list;j++){
             if(str[i] == list[j]){
-                return i;
+                return (int)i;
             }
         }
     }
@@ -61,7 +61,7 @@ int bt_strchr(char* str,char c){
     size_t len_str = bt_strlen(str);
     for(size_t i=0;i<len_str;i++){
         if(str[i] == c){
-            return i;
+            return (int)i;
         }
     }
     return -1;
@@ -86,7 +86,7 @@ int bt_strchrxt(const char* str,char c,int x){
     for(size_t i=0;i<len_str;i++){
         if(str[i] == c){
             if(x == y){
-                return i;
+                return (int)i;
             }else{
                 y++;
             }

@@ -91,28 +91,28 @@ static FILE* openActionLog(char time_str[32]){
     return log_f;
 }
 
-void bt_logAction(char methode,char* vault,int numberOfModif){
+void bt_logAction(char method,const char* vault,int numberOfModif){
     char time_str[32];
     FILE* log_f = openActionLog(time_str);
     if(log_f == NULL){
         return;
     }
 
-    if(methode == '-'){
+    if(method == ACTION_DELETE){
         if(numberOfModif > 1){
-            fprintf(log_f,"[%c] - %s - \"%s\" - Remove %d entries\n",methode,time_str,vault,numberOfModif);
+            fprintf(log_f,"[%c] - %s - \"%s\" - Remove %d entries\n",method,time_str,vault,numberOfModif);
         }else{
-            fprintf(log_f,"[%c] - %s - \"%s\" - Remove %d entry\n",methode,time_str,vault,numberOfModif);
+            fprintf(log_f,"[%c] - %s - \"%s\" - Remove %d entry\n",method,time_str,vault,numberOfModif);
         }
-    }else if( methode == '+'){
-        fprintf(log_f,"[%c] - %s - \"%s\" - Add new entry\n",methode,time_str,vault);
-    }else if(methode == '*'){
-        fprintf(log_f,"[%c] - %s - \"%s\" - Modify an entry\n",methode,time_str,vault);
-    }else if(methode == '!'){
-        fprintf(log_f,"[%c] - %s - \"%s\" - Password of vault changed\n",methode,time_str,vault);
-    }else if(methode == '@'){
-        fprintf(log_f,"[%c] - %s - \"%s\" - Wrong password\n",methode,time_str,vault);
-    }else if(methode == 'v'){
+    }else if( method == ACTION_ADD){
+        fprintf(log_f,"[%c] - %s - \"%s\" - Add new entry\n",method,time_str,vault);
+    }else if(method == ACTION_MODIFY){
+        fprintf(log_f,"[%c] - %s - \"%s\" - Modify an entry\n",method,time_str,vault);
+    }else if(method == ACTION_VAULT_PWD){
+        fprintf(log_f,"[%c] - %s - \"%s\" - Password of vault changed\n",method,time_str,vault);
+    }else if(method == ACTION_WRONG_PWD){
+        fprintf(log_f,"[%c] - %s - \"%s\" - Wrong password\n",method,time_str,vault);
+    }else if(method == ACTION_VAULT_CREATED){
         fprintf(log_f,"[v] - %s - \"%s\" - Vault created\n",time_str,vault);
     }else{
         fprintf(log_f,"[%c] - %s - \"%s\" - unknown action\n",'?',time_str,vault);
@@ -120,7 +120,7 @@ void bt_logAction(char methode,char* vault,int numberOfModif){
     fclose(log_f);
 }
 
-void bt_logVaultAction(char methode,const char* vault,const char* target){
+void bt_logVaultAction(char method,const char* vault,const char* target){
     char time_str[32];
     FILE* log_f = openActionLog(time_str);
     if(log_f == NULL){
@@ -130,17 +130,17 @@ void bt_logVaultAction(char methode,const char* vault,const char* target){
         target = "?";
     }
 
-    if(methode == 'd'){
+    if(method == ACTION_DECRYPT){
         fprintf(log_f,"[>] - %s - \"%s\" - Decrypted to plain JSON '%s'\n",time_str,vault,target);
-    }else if(methode == 'e'){
+    }else if(method == ACTION_ENCRYPT){
         fprintf(log_f,"[<] - %s - \"%s\" - Vault created from JSON '%s'\n",time_str,vault,target);
-    }else if(methode == 'E'){
+    }else if(method == ACTION_ENCRYPT_REPLACE){
         fprintf(log_f,"[<] - %s - \"%s\" - Vault replaced from JSON '%s'\n",time_str,vault,target);
-    }else if(methode == 'x'){
+    }else if(method == ACTION_REMOVE){
         fprintf(log_f,"[x] - %s - \"%s\" - Vault removed\n",time_str,vault);
-    }else if(methode == 'r'){
+    }else if(method == ACTION_RENAME){
         fprintf(log_f,"[~] - %s - \"%s\" - Vault renamed to '%s'\n",time_str,vault,target);
-    }else if(methode == 'c'){
+    }else if(method == ACTION_COPY){
         fprintf(log_f,"[=] - %s - \"%s\" - Vault copied to '%s'\n",time_str,vault,target);
     }else{
         fprintf(log_f,"[?] - %s - \"%s\" - unknown action\n",time_str,vault);
@@ -232,7 +232,7 @@ int parseActionLogLine(CShieldLogAction* action,char* line){
     if(bt_strcoot(line[1],"+*-!@><~=xv?") == 0){
         return 2;
     }
-    action->symbole = line[1];
+    action->symbol = line[1];
     // Date
     int state = bt_strcpybxy(&action->date,line,6,24);
     if(state){
@@ -240,13 +240,13 @@ int parseActionLogLine(CShieldLogAction* action,char* line){
         return 1;
     }
     // Vault
-    state = bt_strcpybxy(&action->vault,line,29,endVault-1);
+    state = bt_strcpybxy(&action->vault,line,29,(size_t)endVault-1);
     if(state){
         LOG_ERROR("Error while copying a part of the log action (vault)");
         return 1;
     }
     // Action, sans le '\n' final
-    state = bt_strcpybxy(&action->action,line,endVault+4,len-1);
+    state = bt_strcpybxy(&action->action,line,(size_t)endVault+4,len-1);
     if(state){
         LOG_ERROR("Error while copying a part of the log action (action)");
         return 1;
@@ -273,25 +273,20 @@ int parseErrorLogLine(CShieldLogError* error,char* line){
     }
 
     // Date
-    int x = 1;
-    int y = 19;
-    int state = bt_strcpybxy(&error->date,line,x,y);
+    int state = bt_strcpybxy(&error->date,line,1,19);
     if(state){
         LOG_ERROR("Error while copying a part of the log error (date)");
         return 1;
     }
-    // Where
-    x = bt_strchrxt(line,'-',2);
-    y = bt_strchrxt(line,'-',3);
-    state = bt_strcpybxy(&error->where,line,x+10,y-2);
+    // Where : entre " - Error : " (3e '-') et sep (4e '-'). Le 3e existe forcément puisque sep a été trouvé.
+    size_t dashError = (size_t)bt_strchrxt(line,'-',2);
+    state = bt_strcpybxy(&error->where,line,dashError+10,(size_t)sep-2);
     if(state){
         LOG_ERROR("Error while copying a part of the log error (where)");
         return 1;
     }
     // Reason
-    x = y;
-    y = len-1;
-    state = bt_strcpybxy(&error->reason,line,x+2,y);
+    state = bt_strcpybxy(&error->reason,line,(size_t)sep+2,len-1);
     if(state){
         LOG_ERROR("Error while copying a part of the log error (reason)");
         return 1;
@@ -427,7 +422,7 @@ int fillUpFilterLogFromARGV(CShieldLogFilter* filter,char* argv[],int argc){
             }
             // Les noms restent dans argv : rien à copier ni à libérer
             filter->vaults = &argv[i+1];
-            filter->nbOfVaults = nbrVault;
+            filter->nbOfVaults = (size_t)nbrVault;
             i += nbrVault;
         }else if(isOneOfThemEqual(argv[i],2,"-s","--since")){
             if(filter->since != NULL){
@@ -439,7 +434,7 @@ int fillUpFilterLogFromARGV(CShieldLogFilter* filter,char* argv[],int argc){
                 return 1;
             }
 
-            if(isValideDate(argv[i+1]) == 0){
+            if(isValidDate(argv[i+1]) == 0){
                 print_WRN("Invalid date '%s', expected YYYY-MM-DD (ex: 2026-12-01)",argv[i+1]);
                 return 1;
             }
@@ -496,7 +491,7 @@ int fillUpFilterLogFromARGV(CShieldLogFilter* filter,char* argv[],int argc){
     return 0;
 }
 
-int isValideDate(const char* date){
+int isValidDate(const char* date){
     if(bt_strlen(date) != 10){
         return 0;
     }
@@ -524,17 +519,17 @@ int applyFilterActionLog(CShieldLogFilter filter,CShieldLogAction* old,size_t ol
     CShieldLogAction* tmp = NULL;
     *new_size = 0;
 
-    CShieldLogAction* validePile = NULL;
-    size_t nbOfValide = 0;
+    CShieldLogAction* validList = NULL;
+    size_t nbOfValid = 0;
     
     for(size_t i = old_size; i > 0; i--){
-        int valide = 1;
+        int isValid = 1;
         // VAULT
         if(filter.vaults != NULL){
-            valide = 0;
+            isValid = 0;
             for(size_t j=0;j<filter.nbOfVaults;j++){
                 if(bt_strcmp(filter.vaults[j],old[i-1].vault) == 0){
-                    valide = 1;
+                    isValid = 1;
                     break;
                 }
             }
@@ -542,34 +537,34 @@ int applyFilterActionLog(CShieldLogFilter filter,CShieldLogAction* old,size_t ol
         // DATE
         if(filter.since != NULL){
             if(bt_strcmp(old[i-1].date,filter.since) < 0){
-                valide = 0;
+                isValid = 0;
             }
         }
         // ACTION
         if(filter.actions[0] != '\0'){
-            if(bt_strcoot(old[i-1].symbole,filter.actions) == 0){
-                valide = 0;
+            if(bt_strcoot(old[i-1].symbol,filter.actions) == 0){
+                isValid = 0;
             }
         }
 
-        if(valide == 1){
-            nbOfValide++;
-            tmp = realloc(validePile,nbOfValide * sizeof(CShieldLogAction));
+        if(isValid == 1){
+            nbOfValid++;
+            tmp = realloc(validList,nbOfValid * sizeof(CShieldLogAction));
             if(tmp == NULL){
                 LOG_ERROR("Something when wrong while allocating memory");
-                free(validePile);
+                free(validList);
                 (*new) = NULL;
                 return 1;
             }
-            validePile = tmp;
-            tmp[nbOfValide-1] = old[i-1];
+            validList = tmp;
+            tmp[nbOfValid-1] = old[i-1];
         }
     }
 
-    *new = validePile;
-    *new_size = nbOfValide;
+    *new = validList;
+    *new_size = nbOfValid;
     if(filter.length != -1 && *new_size > (size_t)filter.length){
-        *new_size = filter.length;
+        *new_size = (size_t)filter.length;
     }
     return 0;
 }
@@ -584,8 +579,8 @@ int applyFilterErrorLog(CShieldLogFilter filter,CShieldLogError* old,size_t old_
     CShieldLogError* tmp = NULL;
     *new_size = 0;
 
-    CShieldLogError* validePile = NULL;
-    size_t nbOfValide = 0;
+    CShieldLogError* validList = NULL;
+    size_t nbOfValid = 0;
 
     // Seuls since et length existent pour le log d'erreur (pas de vault ni d'action dans ses lignes)
     for(size_t i = old_size; i > 0; i--){
@@ -596,22 +591,22 @@ int applyFilterErrorLog(CShieldLogFilter filter,CShieldLogError* old,size_t old_
             }
         }
 
-        nbOfValide++;
-        tmp = realloc(validePile,nbOfValide * sizeof(CShieldLogError));
+        nbOfValid++;
+        tmp = realloc(validList,nbOfValid * sizeof(CShieldLogError));
         if(tmp == NULL){
             LOG_ERROR("Something when wrong while allocating memory");
-            free(validePile);
+            free(validList);
             (*new) = NULL;
             return 1;
         }
-        validePile = tmp;
-        tmp[nbOfValide-1] = old[i-1];
+        validList = tmp;
+        tmp[nbOfValid-1] = old[i-1];
     }
 
-    *new = validePile;
-    *new_size = nbOfValide;
+    *new = validList;
+    *new_size = nbOfValid;
     if(filter.length != -1 && *new_size > (size_t)filter.length){
-        *new_size = filter.length;
+        *new_size = (size_t)filter.length;
     }
     return 0;
 }

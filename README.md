@@ -1,9 +1,11 @@
 # 🛡️ | CShield
 ![Badge Language](https://img.shields.io/badge/Language%20:-C-blue?style=plastic)
 ![Badge License](https://img.shields.io/badge/License%20:-PolyForm%20Noncommercial-darkblue?style=plastic)
-![Badge Version](https://img.shields.io/badge/Version%20:-v0.1-lime?style=plastic)
+![Badge Version](https://img.shields.io/badge/Version%20:-v0.2-lime?style=plastic)
 ![Badge OS](https://img.shields.io/badge/OS%20:-LINUX%20%7C%20WINDOWS-blue?style=plastic)
 ![Badge Status](https://img.shields.io/badge/Status%20%3A-Beta-orange?style=plastic)
+
+*English* | [Français](README.fr.md)
 
 **CShield** is a command-line password manager written in C: your passwords are stored in encrypted vaults on your own machine, with no cloud, no account and no dependency.
 
@@ -17,6 +19,7 @@
 | **Vault management**: `init`, `vaults`, `password`, `rename`, `copy`            | `v0.1`      |
 | **Safe erase** of a vault with `remove`: the file is overwritten, then deleted   | `v0.1`      |
 | **Export / import**: `decrypt` writes a vault as JSON, `encrypt` creates a vault from a JSON file (`-e` erases the JSON, `-r` replaces an existing vault) | `v0.1` |
+| **Compatible vaults**: a vault made by an older version opens; a vault made by a newer version is refused with a clear message | `v0.2` |
 | [📝] *Entries*                                                                   |             |
 | **Entries by application and ID** (login, mail...), with **tags** and a **note** | `v0.1`      |
 | **Add / modify / delete** with `crt`, `mdf`, `dlt`: password, note, tags, rename an application or an ID, delete an entry or a whole application | `v0.1` |
@@ -33,10 +36,12 @@
 | [🔩] *Technical*                                                                 |             |
 | **Masked input**: one `*` per character, accents included, Ctrl+C cancels. A password is never typed in the command itself | `v0.1` |
 | **Scriptable**: answers can come from a redirected input, every command returns `0` on success and `1` on error | `v0.1` |
+| **Default answers**: Enter alone answers the capital letter of `[Y/n]` / `[y/N]` | `v0.2` |
 | **Accents** in vault names, entries and passwords                                | `v0.1`      |
 | **Portable**: configuration, vaults and logs live next to the executable         | `v0.1`      |
 | **No dependency**: C11 and the system only, with [CSON](https://github.com/BetaTetras/CSON) (JSON) and [AES-256-GCM](https://github.com/BetaTetras/AES-256-GCM) (encryption) as submodules | `v0.1` |
-| **Linux and Windows**, with 81 automatic tests on both (`tests/run.sh`)          | `v0.1`      |
+| **Linux and Windows**, with 86 automatic tests on both (`tests/run.sh`)          | `v0.1`      |
+| **Optimized and hardened build** (`-O3`, LTO, stack protector, `_FORTIFY_SOURCE`, PIE and RELRO on Linux), no warning with strict options | `v0.2` |
 
 ## ⚙️ | Build and deployment
 ### Requirements:
@@ -123,8 +128,7 @@ Example: `cshield config --length 32 --symbols false`
 - **There is no way to recover a lost master password**: the vault is then lost.
 - **`decrypt` writes your passwords in clear** in a JSON file: delete it once done, or re-encrypt it with `encrypt ... -e`.
 - **The master password is asked for every command**: there is no session.
-- **No clipboard copy** for now: a password is shown with `--show`.
-- **`[Y/n]` questions**: Enter alone is not accepted, type `Y` or `N`.
+- **No clipboard copy**: a password is shown with `--show`.
 - **Windows**: vault names are limited to the characters of the Windows code page (Windows-1252).
 - **Emojis** are not supported.
 - **Below about 45 columns**, the tables are wider than the terminal.

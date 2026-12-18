@@ -5,6 +5,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <limits.h>
 #include <string.h>
 #include <errno.h>
 #include <dirent.h>
@@ -18,9 +19,17 @@
 #include "cson.h"
 #include "bt_conf.h"
 #include "bt_string.h"
+#include "bt_vault.h"
 #include "bt_log.h"
 #include "bt_printf.h"
 #include "bt_memory.h"
+
+static int getLoadedConf(JsonValue* dest);
+static void forgetLoadedConf(void);
+static const JsonValue* getConfValue(const JsonValue* parent,char* key,JsonType type);
+static int getConfBool(const JsonValue* parent,char* key);
+static int getConfInteger(const JsonValue* parent,char* key,long long int* dest);
+static int getConfString(char* key,char** dest);
 
 int getConfPath(char** dest){
     if(dest == NULL){
@@ -49,98 +58,33 @@ int getConfPath(char** dest){
 }
 
 int getGenParam(GenParameter* p){
-    JsonValue conf;
-    size_t indexor;
-    int state = getConf(&conf);
-    if(state){
+    const JsonValue* generator = getConfValue(NULL,"generator",JSON_OBJECT);
+    if(generator == NULL){
         return 1;
     }
 
-    if(conf.type != JSON_OBJECT){
-        freeValue(conf);
-        LOG_ERROR("conf.json altered (conf.json is not an object)");
+    long long int length = 0;
+    if(getConfInteger(generator,"length",&length)){
+        return 1;
+    }
+    if(length < INT_MIN || length > INT_MAX){       // ne tient pas dans un int : il serait tronqué
+        LOG_ERROR("conf.json altered ('length' value does not fit in an integer)");
         return 1;
     }
 
-    indexor = getIndexFromObjectWithKey(conf.value.object,"generator");
-    if(indexor == (size_t)-1){
-        freeValue(conf);
-        LOG_ERROR("conf.json altered (no 'generator' key)");
+    int uppercase = getConfBool(generator,"uppercase");
+    int lowercase = getConfBool(generator,"lowercase");
+    int digits = getConfBool(generator,"digits");
+    int symbols = getConfBool(generator,"symbols");
+    if(uppercase == -1 || lowercase == -1 || digits == -1 || symbols == -1){
         return 1;
     }
 
-    JsonValue* generator_obj = &conf.value.object->listeOfPair[indexor].value;
-    if(generator_obj->type != JSON_OBJECT){
-        freeValue(conf);
-        LOG_ERROR("conf.json altered or corrupted, value of 'generator' is not an object");
-        return 1;
-    }
-    size_t indexLenght = getIndexFromObjectWithKey(generator_obj->value.object,"length");
-    if(indexLenght == (size_t)-1){
-        freeValue(conf);
-        LOG_ERROR("conf.json altered (no 'length' key inside 'generator' object)");
-        return 1;
-    }
-    if(generator_obj->value.object->listeOfPair[indexLenght].value.type != JSON_NUMBER){
-        freeValue(conf);
-        LOG_ERROR("conf.json altered ('length' value is not an integer)");
-        return 1;
-    }
-    p->lenght = generator_obj->value.object->listeOfPair[indexLenght].value.value.integer;
-    
-    size_t indexUppercase = getIndexFromObjectWithKey(generator_obj->value.object,"uppercase");
-    if(indexUppercase == (size_t)-1){
-        freeValue(conf);
-        LOG_ERROR("conf.json altered (no 'uppercase' key inside 'generator' object)");
-        return 1;
-    }
-    if(generator_obj->value.object->listeOfPair[indexUppercase].value.type != JSON_BOOL){
-        freeValue(conf);
-        LOG_ERROR("conf.json altered ('uppercase' value is not a boolean)");
-        return 1;
-    }
-    p->uppercase = generator_obj->value.object->listeOfPair[indexUppercase].value.value.integer;
-
-    size_t indexLowercase = getIndexFromObjectWithKey(generator_obj->value.object,"lowercase");
-    if(indexLowercase == (size_t)-1){
-        freeValue(conf);
-        LOG_ERROR("conf.json altered (no 'lowercase' key inside 'generator' object)");
-        return 1;
-    }
-    if(generator_obj->value.object->listeOfPair[indexLowercase].value.type != JSON_BOOL){
-        freeValue(conf);
-        LOG_ERROR("conf.json altered ('lowercase' value is not a boolean)");
-        return 1;
-    }
-    p->lowercase = generator_obj->value.object->listeOfPair[indexLowercase].value.value.integer;
-
-    size_t indexDigits = getIndexFromObjectWithKey(generator_obj->value.object,"digits");
-    if(indexDigits == (size_t)-1){
-        freeValue(conf);
-        LOG_ERROR("conf.json altered (no 'digits' key inside 'generator' object)");
-        return 1;
-    }
-    if(generator_obj->value.object->listeOfPair[indexDigits].value.type != JSON_BOOL){
-        freeValue(conf);
-        LOG_ERROR("conf.json altered ('digits' value is not a boolean)");
-        return 1;
-    }
-    p->digits = generator_obj->value.object->listeOfPair[indexDigits].value.value.integer;
-
-    size_t indexSymbols = getIndexFromObjectWithKey(generator_obj->value.object,"symbols");
-    if(indexSymbols == (size_t)-1){
-        freeValue(conf);
-        LOG_ERROR("conf.json altered (no 'symbols' key inside 'generator' object)");
-        return 1;
-    }
-    if(generator_obj->value.object->listeOfPair[indexSymbols].value.type != JSON_BOOL){
-        freeValue(conf);
-        LOG_ERROR("conf.json altered ('symbols' value is not a boolean)");
-        return 1;
-    }
-    p->symbols = generator_obj->value.object->listeOfPair[indexSymbols].value.value.integer;
-
-    freeValue(conf);
+    p->length = (int)length;
+    p->uppercase = uppercase;
+    p->lowercase = lowercase;
+    p->digits = digits;
+    p->symbols = symbols;
     return 0;
 }
 
@@ -171,42 +115,7 @@ int getErrorLogPath(char** dest){
 }
 
 int getActionLoggerPath(char** dest){
-    if(dest == NULL){
-        LOG_ERROR("Corrupted pointer (dest == NULL)");
-        return 1;
-    }
-    JsonValue conf;
-    if(getConf(&conf)){
-        LOG_ERROR("Impossible to get conf.json");
-        return 1;
-    }
-    if(conf.type != JSON_OBJECT){
-        LOG_ERROR("conf.json altered (conf.json is not an object)");
-        freeValue(conf);
-        return 1;
-    }
-
-    size_t indexPath = getIndexFromObjectWithKey(conf.value.object,"log_action_path");
-    if(indexPath == (size_t)-1){
-        LOG_ERROR("conf.json altered (no 'log_action_path' key)");
-        freeValue(conf);
-        return 1;
-    }
-    if(conf.value.object->listeOfPair[indexPath].value.type != JSON_STRING){
-        LOG_ERROR("conf.json altered ('log_action_path' is not a string)");
-        freeValue(conf);
-        return 1;
-    }
-    char* path = NULL;
-    if(unescapeString(&path,conf.value.object->listeOfPair[indexPath].value.value.string)){     // "C:\\x" dans le JSON -> C:\x
-        LOG_ERROR("Decoding of a string failed (unescapeString)");
-        free(path);
-        freeValue(conf);
-        return 1;
-    }
-    *dest = path;
-    freeValue(conf);
-    return 0;
+    return getConfString("log_action_path",dest);
 }
 
 int getConf(JsonValue* destConf){
@@ -225,6 +134,112 @@ int getConf(JsonValue* destConf){
         return 1;
     }
 
+    return 0;
+}
+
+// conf.json lu une seule fois par exécution pour les lectures (getDefaultVault, getVaultsPath, ...).
+// Les fonctions qui MODIFIENT la conf (setDefaultVault) gardent getConf : elles ont leur propre copie.
+static JsonValue loadedConf;
+static int isConfLoaded = 0;
+
+static void forgetLoadedConf(void){
+    if(isConfLoaded){
+        freeValue(loadedConf);
+        isConfLoaded = 0;
+    }
+}
+
+// Copie de surface : dest pointe sur la conf en mémoire, l'appelant ne doit PAS faire freeValue dessus
+static int getLoadedConf(JsonValue* dest){
+    if(!isConfLoaded){
+        if(getConf(&loadedConf)){
+            return 1;
+        }
+        static int isAtexitSet = 0;
+        if(!isAtexitSet){
+            atexit(forgetLoadedConf);
+            isAtexitSet = 1;
+        }
+        isConfLoaded = 1;
+    }
+    *dest = loadedConf;
+    return 0;
+}
+
+int isConfReadable(void){
+    JsonValue conf;
+    return getLoadedConf(&conf);
+}
+
+// Lecture d'une clé de conf.json. parent : un objet de la conf (comme "generator"), ou NULL pour la racine.
+// Renvoie la valeur si elle existe et a le type attendu, NULL sinon (raison écrite dans error.log).
+// Pointe dans la conf en mémoire : ne pas la libérer ni la modifier.
+static const JsonValue* getConfValue(const JsonValue* parent,char* key,JsonType type){
+    JsonValue root;
+    if(parent == NULL){
+        if(getLoadedConf(&root)){
+            LOG_ERROR("Impossible to read conf.json");
+            return NULL;
+        }
+        parent = &root;
+    }
+    if(parent->type != JSON_OBJECT){
+        LOG_ERROR("conf.json altered (an object was expected)");
+        return NULL;
+    }
+    char reason[128];
+    size_t index = getIndexFromObjectWithKey(parent->value.object,key);
+    if(index == (size_t)-1){
+        snprintf(reason,sizeof(reason),"conf.json altered (no '%s' key)",key);
+        LOG_ERROR(reason);
+        return NULL;
+    }
+    const JsonValue* value = &parent->value.object->listeOfPair[index].value;
+    if(value->type != type){
+        snprintf(reason,sizeof(reason),"conf.json altered ('%s' has not the expected type)",key);
+        LOG_ERROR(reason);
+        return NULL;
+    }
+    return value;
+}
+
+// Booléen de la clé key : 1 ou 0, -1 si absent ou pas un booléen (raison dans error.log)
+static int getConfBool(const JsonValue* parent,char* key){
+    const JsonValue* value = getConfValue(parent,key,JSON_BOOL);
+    if(value == NULL){
+        return -1;
+    }
+    return value->value.integer != 0;
+}
+
+// Entier de la clé key dans *dest : 0 si OK, 1 si absent ou pas un entier (raison dans error.log)
+static int getConfInteger(const JsonValue* parent,char* key,long long int* dest){
+    const JsonValue* value = getConfValue(parent,key,JSON_NUMBER);
+    if(value == NULL){
+        return 1;
+    }
+    *dest = value->value.integer;
+    return 0;
+}
+
+// Chaîne de la clé key (de la racine), décodée ("C:\\x" dans le JSON -> C:\x) dans une nouvelle chaîne *dest à libérer.
+// 0 si OK, 1 sinon (raison dans error.log)
+static int getConfString(char* key,char** dest){
+    if(dest == NULL){
+        LOG_ERROR("Corrupted pointer (dest == NULL)");
+        return 1;
+    }
+    const JsonValue* value = getConfValue(NULL,key,JSON_STRING);
+    if(value == NULL){
+        return 1;
+    }
+    char* decoded = NULL;
+    if(unescapeString(&decoded,value->value.string)){
+        LOG_ERROR("Decoding of a string failed (unescapeString)");
+        free(decoded);
+        return 1;
+    }
+    *dest = decoded;
     return 0;
 }
 
@@ -332,8 +347,7 @@ static int confReplaceString(char** field,const char* value){
     return 0;
 }
 
-// Valeurs actuelles de conf.json dans conf (chaînes allouées) : 0 si OK, 1 erreur (écrite dans error.log, conf remis à zéro)
-static int readConfStruct(CShieldConf* conf){
+int readConfStruct(CShieldConf* conf){
     *conf = (CShieldConf){0};
     if(getDefaultVault(&conf->default_vault) || getVaultsPath(&conf->vaults_dir_path) ||
        getActionLoggerPath(&conf->log_action_path) || getGenParam(&conf->gen)){
@@ -348,20 +362,13 @@ static int readConfStruct(CShieldConf* conf){
         return 1;
     }
 
-    JsonValue confJson;
-    if(getConf(&confJson)){
+    long long int iterations = 0;
+    if(getConfInteger(NULL,"pbkdf2_iterations",&iterations)){
         bt_freeCShieldConf(conf);
         return 1;
     }
-    size_t indexPbkdf2 = getIndexFromObjectWithKey(confJson.value.object,"pbkdf2_iterations");
-    if(indexPbkdf2 == (size_t)-1 || confJson.value.object->listeOfPair[indexPbkdf2].value.type != JSON_NUMBER){
-        LOG_ERROR("conf.json altered (no 'pbkdf2_iterations' key or not an integer)");
-        freeValue(confJson);
-        bt_freeCShieldConf(conf);
-        return 1;
-    }
-    conf->pbkdf2_iterations = confJson.value.object->listeOfPair[indexPbkdf2].value.value.integer;
-    freeValue(confJson);
+    // Hors des limites d'un int : 0, que setUpNewConf remplace par 600000 (comme getPBKDF2Iterations au lancement)
+    conf->pbkdf2_iterations = (iterations < 0 || iterations > INT_MAX) ? 0 : (int)iterations;
     return 0;
 }
 
@@ -410,7 +417,7 @@ int fillUpConfFromARGV(CShieldConf* conf,char* argv[],int argc){
             value = confFlagValue(argv,argc,&i,&paramDefault,1);
             if(value == NULL){
                 ret = 1;
-            }else if(value[0] == '.' || bt_strpbrk(value,"/\\:*?\"<>|") != -1){
+            }else if(value[0] != '\0' && !isValidVaultName(value)){    // "" : aucun vault par défaut
                 print_WRN("Invalid vault name '%s'",value);
                 ret = 1;
             }else if(confReplaceString(&conf->default_vault,value)){
@@ -459,7 +466,7 @@ int fillUpConfFromARGV(CShieldConf* conf,char* argv[],int argc){
             if(value == NULL || (number = confPositiveIntValue(flag,value)) == -1){
                 ret = 1;
             }else{
-                conf->gen.lenght = number;
+                conf->gen.length = number;
             }
         }else if(bt_strcmp("--uppercase",flag) == 0){
             value = confFlagValue(argv,argc,&i,&uppercase,0);
@@ -582,6 +589,7 @@ int writeConf(const JsonValue* newConf){
 
     free(confPathTmp);
     free(confPath);
+    forgetLoadedConf();     // la conf a changé sur le disque : la prochaine lecture la recharge
     return 0;
 }
 
@@ -612,7 +620,7 @@ int setUpNewConf(CShieldConf newConf){
              newJsonBool(&fancy_v,newConf.fancy)){
         LOG_ERROR("Something happened while initializing the values of the conf");
         ret = 1;
-    }else if(newJsonNumber(&length_v,newConf.gen.lenght) ||
+    }else if(newJsonNumber(&length_v,newConf.gen.length) ||
              newJsonBool(&uppercase_v,newConf.gen.uppercase) ||
              newJsonBool(&lowercase_v,newConf.gen.lowercase) ||
              newJsonBool(&digits_v,newConf.gen.digits) ||
@@ -621,7 +629,7 @@ int setUpNewConf(CShieldConf newConf){
         ret = 1;
     }
 
-    if(pbkdf2_iterations_v.value.integer < 100000){
+    if(pbkdf2_iterations_v.value.integer < PBKDF2_MIN_ITERATIONS){
         pbkdf2_iterations_v.value.integer = 600000;
     }
 
@@ -657,7 +665,7 @@ int setUpNewConf(CShieldConf newConf){
 }
 
 // path en UTF-8. Pas de LOG_ERROR : un chemin invalide est une erreur de l'utilisateur, à l'appelant de l'afficher
-int isValideFolder(const char* path){
+int isValidFolder(const char* path){
     if(path == NULL){
         return 1;
     }
@@ -681,7 +689,7 @@ int isValideFolder(const char* path){
 }
 
 // path en UTF-8. Ouvre en ajout comme le journal (bt_log.c) : crée le fichier s'il n'existe pas, ne l'efface jamais
-int isValideFile(const char* path){
+int isValidFile(const char* path){
     if(path == NULL){
         return 1;
     }
@@ -705,71 +713,26 @@ int isValideFile(const char* path){
 }
 
 int getDefaultVault(char** dest){
-    if(dest == NULL){
-        LOG_ERROR("Corrupted pointer (dest == NULL)");
-        return 1;
-    }
-    JsonValue conf;
-    if(getConf(&conf)){
-        return 1;
-    }
-    size_t indexDefaultVault = getIndexFromObjectWithKey(conf.value.object,"default_vault");
-    if(indexDefaultVault == (size_t)-1){
-        LOG_ERROR("conf.json altered (no 'default_vault' key)");
-        freeValue(conf);
-        return 1;
-    }
-    JsonValue* target = &conf.value.object->listeOfPair[indexDefaultVault].value;
-    if(target->type != JSON_STRING){
-        LOG_ERROR("conf.json altered ('default_vault' is not a string)");
-        freeValue(conf);
-        return 1;
-    }
-    if(bt_strcpy(dest,target->value.string)){
-        LOG_ERROR("Error while copying a string (bt_strcpy)");
-        freeValue(conf);
-        return 1;
-    }
-    
-    freeValue(conf);
-    return 0;
+    return getConfString("default_vault",dest);
 }
 
-int getPBKDF2Tours(int* dest){
+int getPBKDF2Iterations(int* dest){
     if(dest == NULL){
         LOG_ERROR("Corrupted pointer (dest == NULL)");
         return 1;
     }
-    JsonValue conf;
-    if(getConf(&conf)){
+    long long int iterations = 0;
+    if(getConfInteger(NULL,"pbkdf2_iterations",&iterations)){
         return 1;
     }
-    size_t indexPbkdf2_iterations = getIndexFromObjectWithKey(conf.value.object,"pbkdf2_iterations");
-    if(indexPbkdf2_iterations == (size_t)-1){
-        LOG_ERROR("conf.json altered (no 'pbkdf2_iterations' key)");
-        freeValue(conf);
-        return 1;
-    }
-    JsonValue* target = &conf.value.object->listeOfPair[indexPbkdf2_iterations].value;
-    if(target->type != JSON_NUMBER){
-        LOG_ERROR("conf.json altered ('pbkdf2_iterations' is not a number)");
-        freeValue(conf);
-        return 1;
-    }
-    long long int tour = target->value.integer;
 
-    freeValue(conf);
-    if(tour < 100000){
-        *dest = 0;
+    *dest = 0;
+    if(iterations < PBKDF2_MIN_ITERATIONS){
         return 2;
-    }else if(tour > 2147483647){
-        *dest = 0;
+    }else if(iterations > INT_MAX){
         return 3;
-    }else{
-        *dest = (int)tour;
     }
-
-
+    *dest = (int)iterations;
     return 0;
 }
 
@@ -809,102 +772,15 @@ int getCShieldDir(char** pathDest){
     return bt_strcpybxy(pathDest,exe,0,fin - 1);
 }
 
-double getVersionCShield(void){
-    JsonValue conf;
-    if(getConf(&conf)){
-        return -1;
-    }
-
-    size_t versionIndex = getIndexFromObjectWithKey(conf.value.object,"version");
-    if(versionIndex == (size_t)-1){
-        LOG_ERROR("conf.json altered or corrupted, key 'version' not found");
-        freeValue(conf);
-        return -1;
-    }
-    
-    if(conf.value.object->listeOfPair[versionIndex].value.type != JSON_DECIMAL){
-        LOG_ERROR("conf.json altered or corrupted, value of 'version' is not a decimal");
-        freeValue(conf);
-        return -1;
-    }
-
-    double version = conf.value.object->listeOfPair[versionIndex].value.value.decimal;
-    freeValue(conf);
-    return version;
-}
-
 int getVaultsPath(char** dest){
-    if(dest == NULL){
-        LOG_ERROR("Corrupted pointer (dest == NULL)");
-        return 1;
-    }
-    JsonValue conf;
-    if(getConf(&conf)){
-        LOG_ERROR("Impossible to get conf.json");
-        return 1;
-    }
-    if(conf.type != JSON_OBJECT){
-        LOG_ERROR("conf.json altered (conf.json is not an object)");
-        freeValue(conf);
-        return 1;
-    }
-    
-    size_t indexPath = getIndexFromObjectWithKey(conf.value.object,"vaults_dir_path");
-    if(indexPath == (size_t)-1){
-        LOG_ERROR("conf.json altered (no 'vaults_dir_path' key)");
-        freeValue(conf);
-        return 1;
-    }
-    if(conf.value.object->listeOfPair[indexPath].value.type != JSON_STRING){
-        LOG_ERROR("conf.json altered ('vaults_dir_path' is not a string)");
-        freeValue(conf);
-        return 1;
-    }
-    char* path = NULL;
-    if(unescapeString(&path,conf.value.object->listeOfPair[indexPath].value.value.string)){     // "C:\\x" dans le JSON -> C:\x
-        LOG_ERROR("Decoding of a string failed (unescapeString)");
-        free(path);
-        freeValue(conf);
-        return 1;
-    }
-    *dest = path;
-    freeValue(conf);
-    return 0;
+    return getConfString("vaults_dir_path",dest);
 }
 
 int isActionLoggerActivated(void){
-    int state;
-    JsonValue conf;
-    state = getConf(&conf);
-    if(state == 1){
-        LOG_ERROR("Impossible to fetch the conf (getConf)");
-        return -1;
-    }
-    if(conf.type != JSON_OBJECT){
-        // Conf non valide
-        freeValue(conf);
-        LOG_ERROR("conf.json invalid (root is not an object)");
-        return -1;
-    }
-
-    size_t indexActionLoggerState = getIndexFromObjectWithKey(conf.value.object,"log_action");
-    if(indexActionLoggerState == (size_t)-1){
-        LOG_ERROR("conf.json altered (no 'log_action' key)");
-        freeValue(conf);
-        return -1;
-    }
-    if(conf.value.object->listeOfPair[indexActionLoggerState].value.type != JSON_BOOL){
-        LOG_ERROR("conf.json invalid (log_action is not a boolean)");
-        freeValue(conf);
-        return -1;
-    }
-
-    int activated = conf.value.object->listeOfPair[indexActionLoggerState].value.value.integer;
-    freeValue(conf);
-    return activated;
+    return getConfBool(NULL,"log_action");
 }
 
-int isValidePaht(const char* path){
+int isValidPath(const char* path){
     if(path == NULL){
         LOG_ERROR("Corrupted pointer (path == NULL)");
         return 1;
@@ -939,30 +815,5 @@ int isValidePaht(const char* path){
 }
 
 int isFancyActivated(void){
-    JsonValue conf;
-    if(getConf(&conf)){
-        LOG_ERROR("Impossible to fetch the conf (getConf)");
-        return -1;
-    }
-    if(conf.type != JSON_OBJECT){
-        LOG_ERROR("conf.json invalid (root is not an object)");
-        freeValue(conf);
-        return -1;
-    }
-
-    size_t indexFancy = getIndexFromObjectWithKey(conf.value.object,"fancy");
-    if(indexFancy == (size_t)-1){
-        LOG_ERROR("conf.json altered (no 'fancy' key)");
-        freeValue(conf);
-        return -1;
-    }
-    if(conf.value.object->listeOfPair[indexFancy].value.type != JSON_BOOL){
-        LOG_ERROR("conf.json invalid ('fancy' is not a boolean)");
-        freeValue(conf);
-        return -1;
-    }
-
-    int fancy = conf.value.object->listeOfPair[indexFancy].value.value.integer;
-    freeValue(conf);
-    return fancy;
+    return getConfBool(NULL,"fancy");
 }

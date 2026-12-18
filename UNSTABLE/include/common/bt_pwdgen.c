@@ -12,6 +12,9 @@
 #include "bt_memory.h"
 #include "bt_log.h"
 
+// Nombre d'octets aléatoires demandés au système à chaque appel (getrandom ne coupe jamais une demande de 256 octets ou moins)
+#define PWDGEN_RANDOM_BLOCK 64
+
 int bt_pwdGen(char** dest,GenParameter p){
     if(dest == NULL){
         LOG_ERROR("The destination was null (dest == NULL)");
@@ -20,12 +23,12 @@ int bt_pwdGen(char** dest,GenParameter p){
     if(p.uppercase == 0 && p.lowercase == 0 && p.digits == 0 && p.symbols == 0){
         return 1;
     }
-    if(p.lenght <= 0){
+    if(p.length <= 0){
         LOG_ERROR("Trying to generate a blank password (Whyyyyyy)");
         return 1;
     }
 
-    char* tmp = realloc(*dest,(p.lenght+1) * sizeof(char));
+    char* tmp = realloc(*dest,((size_t)p.length+1) * sizeof(char));
     if(tmp == NULL){
         LOG_ERROR("Error while allocating memory (tmp = realloc(*dest,(length+1) * sizeof(char)))");
         return 1;
@@ -81,32 +84,41 @@ int bt_pwdGen(char** dest,GenParameter p){
         len_alphabet += 32;
     }
 
-    int limite = 256 - (256 % len_alphabet);
+    size_t limite = 256 - (256 % len_alphabet);     // au-delà, le modulo favoriserait les premiers caractères
     size_t index = 0;
-    while(index < (size_t)p.lenght){
-        unsigned char oct;
-        // Un octet aléatoire fourni par le système : seule différence entre Windows et Linux
-        #ifdef _WIN32
-            int echec = BCryptGenRandom(NULL, &oct, 1, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0;
-        #else
-            int echec = getrandom(&oct, 1, 0) != 1;
-        #endif
-        if(echec){
-            free(alphabet);
-            nukeString(*dest,p.lenght+1);
-            free(*dest);
-            *dest = NULL;
-            LOG_ERROR("Random generation failed (BCryptGenRandom / getrandom)");
-            return 1;
+    // Octets aléatoires tirés par paquets de PWDGEN_RANDOM_BLOCK (un appel système par paquet, pas par caractère).
+    // Ils donnent le mot de passe : effacés avant de sortir.
+    unsigned char random[PWDGEN_RANDOM_BLOCK];
+    size_t used = PWDGEN_RANDOM_BLOCK;
+    while(index < (size_t)p.length){
+        if(used == PWDGEN_RANDOM_BLOCK){
+            // Seule différence entre Windows et Linux : la source des octets aléatoires
+            #ifdef _WIN32
+                int echec = BCryptGenRandom(NULL, random, PWDGEN_RANDOM_BLOCK, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0;
+            #else
+                int echec = getrandom(random, PWDGEN_RANDOM_BLOCK, 0) != PWDGEN_RANDOM_BLOCK;
+            #endif
+            if(echec){
+                nukeString((char*)random,PWDGEN_RANDOM_BLOCK);
+                free(alphabet);
+                nukeString(*dest,(size_t)p.length+1);
+                free(*dest);
+                *dest = NULL;
+                LOG_ERROR("Random generation failed (BCryptGenRandom / getrandom)");
+                return 1;
+            }
+            used = 0;
         }
+        unsigned char oct = random[used++];
         if(oct >= limite){
             continue;
         }
         (*dest)[index] = alphabet[oct % len_alphabet];
         index ++;
     }
-    (*dest)[p.lenght] = '\0';
+    (*dest)[p.length] = '\0';
 
+    nukeString((char*)random,PWDGEN_RANDOM_BLOCK);
     free(alphabet);
     return 0;
 }

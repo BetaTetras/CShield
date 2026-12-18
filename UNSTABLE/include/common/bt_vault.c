@@ -40,7 +40,14 @@ int isFileOpenable(char* path){
     return 1;
 }
 
-int vaultAreadyCreated(const char* selectedName,const char* path){
+int isValidVaultName(const char* name){
+    if(name == NULL || name[0] == '\0' || name[0] == '.' || name[0] == '-'){
+        return 0;
+    }
+    return bt_strpbrk(name,"/\\:*?\"<>|") == -1;
+}
+
+int vaultAlreadyCreated(const char* selectedName,const char* path){
     if(selectedName == NULL){
         LOG_ERROR("Corrupted pointer (selectedName == NULL)");
         return -1;
@@ -133,7 +140,7 @@ int parseVaultName(char** dest, const char* src){
         return 1;
     }
     int state = 0;
-    state = bt_strcpybxy(dest, src, 0, dot - 1);
+    state = bt_strcpybxy(dest, src, 0, (size_t)dot - 1);
     if(state){
         return 1;
     }
@@ -154,13 +161,13 @@ int getVaultPathFromName(char** destPath,const char* vaultName){
     }
     size_t vaultsPath_size = bt_strlen(vaultsPath);
     size_t final_size = vaultsPath_size + bt_strlen(vaultName) + sizeof("/.cshield"); // sizeof inclut le '\0'
-    char* ThaoLin = realloc(vaultsPath,final_size);
-    if(ThaoLin == NULL){
+    char* resized = realloc(vaultsPath,final_size);
+    if(resized == NULL){
         free(vaultsPath);
         LOG_ERROR("Error while allocating memory");
         return 1;
     }
-    vaultsPath = ThaoLin;
+    vaultsPath = resized;
 
     int state = snprintf(vaultsPath + vaultsPath_size,final_size - vaultsPath_size,"/%s.cshield",vaultName);
     if(state < 0 || (size_t) state >= final_size - vaultsPath_size){
@@ -553,24 +560,18 @@ int getSizeFromPath(char* path, size_t* dest){
     return 0;
 }
 
-int initNewBlankVault(char* nomVault){
-    if(nomVault == NULL){
-        LOG_ERROR("Corrupted pointer (nomVault == NULL)");
+int initNewBlankVault(char* vaultName){
+    if(vaultName == NULL){
+        LOG_ERROR("Corrupted pointer (vaultName == NULL)");
         return 1;
     }
-    // Nom invalide : vide, commence par '.', ou contient un caractère de chemin / interdit sous Windows
-    if(nomVault[0] == '\0' || nomVault[0] == '.' || bt_strpbrk(nomVault,"/\\:*?\"<>|") != -1){
+    if(!isValidVaultName(vaultName)){
         return 2;
     }
-    if(vaultAreadyCreated(nomVault,NULL) == 1){
+    if(vaultAlreadyCreated(vaultName,NULL) == 1){
         return 3;
     }
     int state;
-    double version_d = getVersionCShield();
-    if(version_d == -1){
-        LOG_ERROR("Impossible to fetch the version of CShield (getVersionCShield)");
-        return 1;
-    }
     JsonValue newVault = initJsonValue(JSON_OBJECT);
     state = newJsonObject(&newVault);
     if(state == 1){
@@ -578,7 +579,7 @@ int initNewBlankVault(char* nomVault){
         return 1;
     }
     JsonValue version_v = initJsonValue(JSON_DECIMAL);
-    version_v.value.decimal = version_d;
+    version_v.value.decimal = VERSION_CSHIELD;
     JsonValue apps_obj = initJsonValue(JSON_OBJECT);
     state = newJsonObject(&apps_obj);
     if(state == 1){
@@ -603,7 +604,7 @@ int initNewBlankVault(char* nomVault){
     }
 
     char* fullPath = NULL;
-    state = getVaultPathFromName(&fullPath,nomVault);
+    state = getVaultPathFromName(&fullPath,vaultName);
     if(state == 1){
         LOG_ERROR("Error while getting the vault path (getVaultPathFromName)");
         freeValue(newVault);
@@ -667,8 +668,8 @@ int checkIntegrity(JsonValue* target,CShieldIntegrityRes* res){
         res->integrityErrorMsg = "The value is not a decimal";
         return 2;
     }
-    if(root_obj->listeOfPair[indexor].value.value.decimal != VERSION_CSHIELD){
-        res->integrityErrorMsg = "The vault version doesn't match the CShield version";
+    if(root_obj->listeOfPair[indexor].value.value.decimal > VERSION_CSHIELD){       // plus ancien ou égal : accepté
+        res->integrityErrorMsg = "The vault was written by a newer version of CShield";
         return 2;
     }
 
