@@ -1,7 +1,7 @@
 # 🛡️ | CShield
 ![Badge Language](https://img.shields.io/badge/Language%20:-C-blue?style=plastic)
-![Badge License](https://img.shields.io/badge/License%20:-PolyForm%20Noncommercial-darkblue?style=plastic)
-![Badge Version](https://img.shields.io/badge/Version%20:-v0.2-lime?style=plastic)
+![Badge License](https://img.shields.io/badge/License%20:-MIT-darkblue?style=plastic)
+![Badge Version](https://img.shields.io/badge/Version%20:-v0.3-lime?style=plastic)
 ![Badge OS](https://img.shields.io/badge/OS%20:-LINUX%20%7C%20WINDOWS-blue?style=plastic)
 ![Badge Status](https://img.shields.io/badge/Status%20%3A-Beta-orange?style=plastic)
 
@@ -139,4 +139,4 @@ Example: `cshield config --length 32 --symbols false`
 
 ## 📜 | License
 
-This project is under the **PolyForm Noncommercial 1.0.0** license ([LICENSE](LICENSE)) – You can use, modify and share CShield for any **noncommercial** purpose, as long as you keep the `Required Notice` line of the license (credit to BetaTetras). Commercial use is not allowed.
+This project is open source under the **MIT** license ([LICENSE](LICENSE)) – You can use, modify and share CShield freely, including in other projects, as long as you keep the copyright notice and the license text (credit to BetaTetras). CShield comes with no warranty.

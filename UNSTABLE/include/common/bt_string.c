@@ -335,7 +335,10 @@ int bt_cp1252ToUtf8(char** dest,const char* src){
     size_t j = 0;
     for(size_t i=0;i<len;i++){
         unsigned char c = (unsigned char)src[i];
-        unsigned int code = (c >= 0x80 && c <= 0x9F) ? table[c - 0x80] : c;
+        unsigned int code = c;
+        if(c >= 0x80 && c <= 0x9F){
+            code = table[c - 0x80];
+        }
 
         if(code < 0x80){
             out[j++] = (char)code;

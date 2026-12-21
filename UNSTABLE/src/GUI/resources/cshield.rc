@@ -1,0 +1,39 @@
+// Ressources Windows de cshield-gui.exe (GUI) : icône, manifeste, informations de version (onglet "Détails" des propriétés).
+// Compilé par gui.mk avec windres.
+
+#include <winver.h>
+
+// La première icône du fichier est celle que l'Explorateur affiche pour l'exe
+1 ICON "cshield.ico"
+
+// 1 = CREATEPROCESS_MANIFEST_RESOURCE_ID, 24 = RT_MANIFEST
+1 24 "cshield.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     0,3,0,0
+PRODUCTVERSION  0,3,0,0
+FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
+FILEFLAGS       0
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+FILESUBTYPE     VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName",      "BetaTetras"
+            VALUE "FileDescription",  "CShield password manager"
+            VALUE "FileVersion",      "0.3"
+            VALUE "InternalName",     "CShield"
+            VALUE "LegalCopyright",   "Copyright (c) 2026 BetaTetras, MIT License"
+            VALUE "OriginalFilename", "cshield-gui.exe"
+            VALUE "ProductName",      "CShield"
+            VALUE "ProductVersion",   "0.3"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

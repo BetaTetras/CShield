@@ -1,0 +1,70 @@
+/* Style du GUI de CShield (direction B). Les couleurs viennent de libadwaita : le style marche en sombre et en clair.
+   L'accent menthe est posé dans gui_main.c (updateAccent), selon le thème et la version de libadwaita. */
+
+/* Tailles de texte de libadwaita : en points fixes à l'origine (pensées pour une police de 11 pt), ici relatives
+   à la police de base, mêmes proportions. Elles suivent ainsi "Text size" et la police de Windows (gui_main.c).
+   En haut du fichier : les classes cs-* plus bas passent devant si une étiquette a les deux. */
+.title-1                   { font-size: 1.818em; }   /* 20 pt / 11 pt */
+.title-2, .title-3         { font-size: 1.364em; }   /* 15 pt */
+.title-4                   { font-size: 1.182em; }   /* 13 pt */
+.heading, .body            { font-size: 1em; }       /* 11 pt */
+.caption, .caption-heading { font-size: 0.818em; }   /* 9 pt */
+
+/* Les trois colonnes de l'écran principal */
+.cs-col-apps   { background-color: mix(@window_bg_color, @window_fg_color, 0.045); }
+.cs-col-ids    { background-color: mix(@window_bg_color, @window_fg_color, 0.02); }
+.cs-col-detail { background-color: @view_bg_color; }
+
+/* App choisie : une barre de couleur d'accent à gauche */
+.cs-col-apps row:selected { box-shadow: inset 3px 0 @accent_bg_color; }
+
+.cs-caps   { font-size: 0.78em; font-weight: 700; letter-spacing: 0.06em; }
+.cs-title  { font-size: 2em; font-weight: 800; }
+.cs-card   { padding: 18px; }
+.cs-field  { padding: 10px 10px 10px 16px; }
+
+.cs-password { font-family: monospace; font-size: 1.55em; font-weight: 700; letter-spacing: 1px; }
+.cs-password.cs-masked { letter-spacing: 3px; }
+.cs-password.cs-password-medium { font-size: 1.25em; }
+
+.cs-small-pill { padding: 6px 16px; min-height: 0; }
+
+.cs-tag {
+    padding: 3px 11px;
+    border-radius: 999px;
+    background-color: alpha(@window_fg_color, 0.10);
+    font-size: 0.9em;
+    font-weight: 600;
+}
+
+.cs-danger { color: @error_color; }
+
+.cs-badge {
+    padding: 2px 9px;
+    border-radius: 999px;
+    background-color: alpha(@accent_bg_color, 0.18);
+    color: @accent_color;
+    font-size: 0.8em;
+    font-weight: 700;
+}
+
+.cs-lock-circle { padding: 26px; border-radius: 999px; background-color: alpha(@accent_bg_color, 0.16); color: @accent_color; }
+.cs-info        { padding: 12px 14px; border-radius: 12px; background-color: alpha(@window_fg_color, 0.06); }
+.cs-warning     { padding: 12px 14px; border-radius: 12px; background-color: alpha(@warning_bg_color, 0.16); }
+
+.cs-note, .cs-note > text { background-color: @card_bg_color; }
+.cs-note { border-radius: 12px; }
+
+/* Pastilles des coffres (AdwAvatar) : libadwaita tire la couleur du nom. On remplace ses deux violets. */
+avatar.color10 { background-image: linear-gradient(#8fb0d6, #4d6f9c); color: #dbe6f2; }
+avatar.color11 { background-image: linear-gradient(#72d3c6, #1f8f86); color: #d3f2ee; }
+
+/* Champs de saisie (AdwEntryRow, AdwPasswordEntryRow) : plus d'air entre le bord et le texte, et donc le curseur */
+row.entry > box.header { padding-left: 6px; }
+
+/* Tags de la fiche : des boutons (clic = recherche par ce tag), mais qui gardent l'allure de pastilles */
+button.cs-tag { min-height: 0; min-width: 0; }
+button.cs-tag:hover { background-color: alpha(@accent_color, 0.22); }
+
+/* Choix du mode de recherche, à côté de "RESULTS" */
+.cs-search-mode > button { min-height: 22px; padding: 0 6px; font-size: 0.82em; }

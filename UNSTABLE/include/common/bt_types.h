@@ -3,10 +3,10 @@
 
 #include <stddef.h>
 
-#define VERSION_CSHIELD 0.2
+#define VERSION_CSHIELD 0.3
 
-// VERSION_CSHIELD écrite en texte ("0.2"), pour la coller dans une chaîne à la compilation.
-// Deux macros : la première remplace d'abord VERSION_CSHIELD par 0.2, la seconde le met entre guillemets.
+// VERSION_CSHIELD écrite en texte ("0.3"), pour la coller dans une chaîne à la compilation.
+// Deux macros : la première remplace d'abord VERSION_CSHIELD par 0.3, la seconde le met entre guillemets.
 #define BT_STRINGIFY(x) #x
 #define BT_TO_STRING(x) BT_STRINGIFY(x)
 #define VERSION_CSHIELD_STR BT_TO_STRING(VERSION_CSHIELD)

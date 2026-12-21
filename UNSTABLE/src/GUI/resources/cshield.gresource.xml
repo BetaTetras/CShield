@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Compilé dans l'exécutable (glib-compile-resources) : aucun fichier à livrer à côté.
+     AdwApplication charge style.css tout seul, et GtkApplication ajoute icons/ au thème d'icônes. -->
+<gresources>
+  <gresource prefix="/me/tetras/CShield">
+    <file>style.css</file>
+    <file>splashes.txt</file>
+    <file>icons/scalable/apps/me.tetras.CShield.svg</file>
+  </gresource>
+</gresources>

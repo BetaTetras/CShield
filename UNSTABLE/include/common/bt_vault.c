@@ -314,7 +314,10 @@ int eraseVault(const char* path){
             long left = len;
             overwriteOK = 1;
             while(left > 0){
-                size_t chunk = (left > (long)sizeof(zeros)) ? sizeof(zeros) : (size_t)left;
+                size_t chunk = sizeof(zeros);
+                if(left < (long)sizeof(zeros)){
+                    chunk = (size_t)left;
+                }
                 if(fwrite(zeros,1,chunk,f) != chunk){
                     overwriteOK = 0;
                     break;
@@ -338,7 +341,10 @@ int eraseVault(const char* path){
         LOG_ERROR(strerror(errno));
         return 1;
     }
-    return overwriteOK ? 0 : 2;
+    if(overwriteOK){
+        return 0;
+    }
+    return 2;
 }
 
 int renameVault(const char* oldName,const char* newName){
@@ -584,22 +590,22 @@ int initNewBlankVault(char* vaultName){
     state = newJsonObject(&apps_obj);
     if(state == 1){
         LOG_ERROR("Something went wrong while creating a new Json object (newJsonObject(&apps_obj))");
-        freeValue(newVault);
+        freeValue(&newVault);
         return 1;
     }
 
     state = addToObject(newVault.value.object,"version",version_v,0);
     if(state == 1){
         LOG_ERROR("Adding a new value in an object failed (addToObject)");
-        freeValue(apps_obj);
-        freeValue(newVault);
+        freeValue(&apps_obj);
+        freeValue(&newVault);
         return 1;
     }
     state = addToObject(newVault.value.object,"apps",apps_obj,1);
-    freeValue(apps_obj);    // addToObject en a fait une copie : l'original est à libérer
+    freeValue(&apps_obj);    // addToObject en a fait une copie : l'original est à libérer
     if(state == 1){
         LOG_ERROR("Adding a new value in an object failed (addToObject)");
-        freeValue(newVault);
+        freeValue(&newVault);
         return 1;
     }
 
@@ -607,7 +613,7 @@ int initNewBlankVault(char* vaultName){
     state = getVaultPathFromName(&fullPath,vaultName);
     if(state == 1){
         LOG_ERROR("Error while getting the vault path (getVaultPathFromName)");
-        freeValue(newVault);
+        freeValue(&newVault);
         return 1;
     }
 
@@ -619,7 +625,7 @@ int initNewBlankVault(char* vaultName){
             LOG_ERROR(strerror(errno));
         }
         free(fullPath);
-        freeValue(newVault);
+        freeValue(&newVault);
         if(alreadyExists){
             return 3;
         }
@@ -627,7 +633,7 @@ int initNewBlankVault(char* vaultName){
     }
 
     state = fprintfValue(json,newVault);
-    freeValue(newVault);
+    freeValue(&newVault);
     if(state == 1){
         LOG_ERROR("Error while writing the json file");
         fclose(json);

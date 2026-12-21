@@ -52,14 +52,22 @@ int bt_printInfo(void){
     printf("\n");
     printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  First CLI build");printf("\n");
     printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
-    printf_RGB(96,165,250,"  %-14s","Default vault");printf_RGB(148,163,184,"%s",conf.default_vault[0] != '\0' ? conf.default_vault : "(none)");printf("\n");
+    const char* defaultVaultText = "(none)";
+    if(conf.default_vault[0] != '\0'){
+        defaultVaultText = conf.default_vault;
+    }
+    printf_RGB(96,165,250,"  %-14s","Default vault");printf_RGB(148,163,184,"%s",defaultVaultText);printf("\n");
     printf_RGB(96,165,250,"  %-14s","Config");printf_RGB(148,163,184,"%s",configPath);printf("\n");
     printf_RGB(96,165,250,"  %-14s","Vaults");printf_RGB(148,163,184,"%s",conf.vaults_dir_path);printf("\n");
     printf_RGB(96,165,250,"  %-14s","Error logs");printf_RGB(148,163,184,"%s",errorLogPath);printf("\n");
     printf_RGB(96,165,250,"  %-14s","Action logs");printf_RGB(148,163,184,"%s",conf.log_action_path);printf("   ");printYesNo(conf.log_action);printf("\n");
     printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
     printf_RGB(96,165,250,"  %-14s","PBKDF2");printf_RGB(148,163,184,"%d iterations",conf.pbkdf2_iterations);printf("\n");
-    printf_RGB(96,165,250,"  %-14s","Display");printf_RGB(148,163,184,"%s",conf.fancy ? "fancy (boxes)" : "simple");printf("\n");
+    const char* displayText = "simple";
+    if(conf.fancy){
+        displayText = "fancy (boxes)";
+    }
+    printf_RGB(96,165,250,"  %-14s","Display");printf_RGB(148,163,184,"%s",displayText);printf("\n");
     printf_RGB(96,165,250,"  %-14s","Length");printf_RGB(148,163,184,"%d characters",conf.gen.length);printf("\n");
     printf_RGB(96,165,250,"  %-14s","Characters");
     printf_RGB(148,163,184,"A-Z ");printYesNo(conf.gen.uppercase);printf("   ");

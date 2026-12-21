@@ -130,11 +130,20 @@ int main(int argc, char *argv[]) {
 
     // --info, --help et --version : ni conf.json ni mot de passe
     if(isOneOfThemEqual(argv[1],3,"--info","-i","-I")){
-        return bt_printInfo() ? 1 : 0;
+        if(bt_printInfo()){
+            return 1;
+        }
+        return 0;
     }else if(isOneOfThemEqual(argv[1],3,"--help","-h","-H")){
-        return bt_printHelpGeneral() ? 1 : 0;
+        if(bt_printHelpGeneral()){
+            return 1;
+        }
+        return 0;
     }else if(isOneOfThemEqual(argv[1],3,"--version","-v","-V")){
-        return bt_printVersion() ? 1 : 0;
+        if(bt_printVersion()){
+            return 1;
+        }
+        return 0;
     }
 
     const CShieldCommand* cmd = findCommand(argv[1]);
@@ -217,7 +226,7 @@ static void closeVault(CShieldOpenedVault* v){
     free(v->decrypted);
     free(v->pwd);
     free(v->path);
-    freeValue(v->root);
+    freeValue(&v->root);
     v->encrypted = NULL;
     v->decrypted = NULL;
     v->pwd = NULL;
@@ -1186,7 +1195,7 @@ static int cmdEncrypt(int argc,char* argv[],int pbkdf2Iterations){
             print_INF("Field : %s",res.fieldConcerned);
         }
     }
-    freeValue(json);        // après l'affichage : res pointe dans json
+    freeValue(&json);        // après l'affichage : res pointe dans json
     if(state){
         free(jsonPath);
         free(vaultPath);
@@ -1254,7 +1263,11 @@ static int cmdEncrypt(int argc,char* argv[],int pbkdf2Iterations){
         free(vaultName);
         return 1;
     }
-    bt_logVaultAction(alreadyExisting == 1 ? ACTION_ENCRYPT_REPLACE : ACTION_ENCRYPT,vaultName,argv[2]);
+    if(alreadyExisting == 1){
+        bt_logVaultAction(ACTION_ENCRYPT_REPLACE,vaultName,argv[2]);
+    }else{
+        bt_logVaultAction(ACTION_ENCRYPT,vaultName,argv[2]);
+    }
 
     if(erase == 0){
         print_WRN("Do you want to safe-erase the unencrypted JSON file?");
@@ -1785,12 +1798,20 @@ static int countTerms(char* argv[],int argc,int i,const char* flag,int operatorA
 static int copyTerms(CShieldTermList* list,char* argv[],int i,size_t nbOfArgs,int hasOperator,char op,int isTags){
     size_t nbOfTerms = nbOfArgs - (size_t)hasOperator;
     if(nbOfTerms == 0){
-        print_WRN(isTags ? "No tag provided after tags flag" : "No word provided after search flag");
+        if(isTags){
+            print_WRN("No tag provided after tags flag");
+        }else{
+            print_WRN("No word provided after search flag");
+        }
         return 1;
     }
     list->items = calloc(nbOfTerms,sizeof(char*));
     if(list->items == NULL){
-        print_ERR(isTags ? "Error while allocating tags memory" : "Error while allocating words memory");
+        if(isTags){
+            print_ERR("Error while allocating tags memory");
+        }else{
+            print_ERR("Error while allocating words memory");
+        }
         return 1;
     }
     list->count = nbOfTerms;
@@ -1811,7 +1832,11 @@ static int copyTerms(CShieldTermList* list,char* argv[],int i,size_t nbOfArgs,in
             return 1;
         }
         if(bt_strcpy(&list->items[index],term)){
-            print_ERR(isTags ? "Error while allocating a tag memory" : "Error while allocating a words memory");
+            if(isTags){
+                print_ERR("Error while allocating a tag memory");
+            }else{
+                print_ERR("Error while allocating a words memory");
+            }
             return 1;
         }
         index++;
@@ -1944,7 +1969,11 @@ static int readEntryArgs(CShieldParams* e,char* argv[],int argc,method m){
                 e->tagsMethod = paramTAGS;
             }else if(m == crt || m == shw){
                 if(isTagChange){
-                    print_WRN("Tag modification flags do not apply to the %s method",m == crt ? "create" : "show");
+                    if(m == crt){
+                        print_WRN("Tag modification flags do not apply to the create method");
+                    }else{
+                        print_WRN("Tag modification flags do not apply to the show method");
+                    }
                     skipList(argv,argc,&i);
                     continue;
                 }
@@ -1976,7 +2005,14 @@ static int readEntryArgs(CShieldParams* e,char* argv[],int argc,method m){
                 return 1;
             }
             if(m == crt || m == mdf || m == dlt){
-                const char* action = m == crt ? "creating" : (m == mdf ? "modifying" : "deleting");
+                const char* action;
+                if(m == crt){
+                    action = "creating";
+                }else if(m == mdf){
+                    action = "modifying";
+                }else{
+                    action = "deleting";
+                }
                 print_WRN("The parameter '--search' is useless while %s an entry",action);
                 i += (int)nbOfArgs;
                 continue;
@@ -1990,7 +2026,14 @@ static int readEntryArgs(CShieldParams* e,char* argv[],int argc,method m){
             i += (int)nbOfArgs;
         }else if(isOneOfThemEqual(argv[i],2,"--show","-sh")){
             if(m == crt || m == mdf || m == dlt){
-                const char* action = m == crt ? "creating" : (m == mdf ? "modifying" : "deleting");
+                const char* action;
+                if(m == crt){
+                    action = "creating";
+                }else if(m == mdf){
+                    action = "modifying";
+                }else{
+                    action = "deleting";
+                }
                 print_WRN("The parameter '--show' is useless while %s an entry",action);
                 continue;
             }
@@ -2000,7 +2043,11 @@ static int readEntryArgs(CShieldParams* e,char* argv[],int argc,method m){
             e->show = 1;
         }else if(isOneOfThemEqual(argv[i],2,"--password","-p")){
             if(m == dlt || m == shw){
-                print_WRN("The parameter '--password' is useless while %s an entry",m == dlt ? "deleting" : "exposing");
+                if(m == dlt){
+                    print_WRN("The parameter '--password' is useless while deleting an entry");
+                }else{
+                    print_WRN("The parameter '--password' is useless while exposing an entry");
+                }
                 if(i+1 < argc && argv[i+1][0] != '-'){
                     print_INF("Password is NEVER entered through parameters");
                     i++;
@@ -2409,14 +2456,14 @@ static int setUp(void){
 
     if(bt_strcat(&logPath,"/action.log")){
         LOG_ERROR("Something went wrong during the concatenation of a string (log action)");
-        freeValue(conf_v);
+        freeValue(&conf_v);
         free(vaultPath);
         free(logPath);
         return 1;
     }
 
     // Les chaînes "" d'origine sont libérées puis remplacées : conf_v devient propriétaire
-    // de vaultPath et logPath, ils seront libérés par freeValue(conf_v)
+    // de vaultPath et logPath, ils seront libérés par freeValue(&conf_v)
     JsonObject* conf_obj = conf_v.value.object;
     char** vaultDirStr = &conf_obj->listeOfPair[getIndexFromObjectWithKey(conf_obj,"vaults_dir_path")].value.value.string;
     char** logActionStr = &conf_obj->listeOfPair[getIndexFromObjectWithKey(conf_obj,"log_action_path")].value.value.string;
@@ -2428,21 +2475,21 @@ static int setUp(void){
     char* path_confJson = NULL;
     if(getConfPath(&path_confJson)){
         LOG_ERROR("Something went wrong while creating the path of the config");
-        freeValue(conf_v);
+        freeValue(&conf_v);
         return 1;
     }
     FILE* conf_f = fopen(path_confJson,"wx");
     if(conf_f == NULL){
         LOG_ERROR("Impossible to create conf.json (fopen)");
         free(path_confJson);
-        freeValue(conf_v);
+        freeValue(&conf_v);
         return 1;
     }
     if(fprintfValue(conf_f,conf_v)){
         LOG_ERROR("Something went wrong while writing inside conf.json");
         fclose(conf_f);
         free(path_confJson);
-        freeValue(conf_v);
+        freeValue(&conf_v);
         return 1;
     }
     #ifdef _WIN32
@@ -2452,6 +2499,6 @@ static int setUp(void){
 
     fclose(conf_f);
     free(path_confJson);
-    freeValue(conf_v);
+    freeValue(&conf_v);
     return 0;
 }

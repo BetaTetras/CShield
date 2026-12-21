@@ -144,7 +144,7 @@ static int isConfLoaded = 0;
 
 static void forgetLoadedConf(void){
     if(isConfLoaded){
-        freeValue(loadedConf);
+        freeValue(&loadedConf);
         isConfLoaded = 0;
     }
 }
@@ -252,13 +252,13 @@ int setDefaultVault(char* newDefaultVault){
     size_t indexDefaultVault = getIndexFromObjectWithKey(conf.value.object,"default_vault");
     if(indexDefaultVault == (size_t)-1){
         LOG_ERROR("conf.json altered (no 'default_vault' key)");
-        freeValue(conf);
+        freeValue(&conf);
         return 1;
     }
 
     if(conf.value.object->listeOfPair[indexDefaultVault].value.type != JSON_STRING){
         LOG_ERROR("conf.json altered ('default_vault' is not a string)");
-        freeValue(conf);
+        freeValue(&conf);
         return 1;
     }
 
@@ -266,7 +266,7 @@ int setDefaultVault(char* newDefaultVault){
     JsonValue newDefaultVault_v;
     if(newJsonString(&newDefaultVault_v,newDefaultVault)){
         LOG_ERROR("Something when wrong while initializing a new JsonString (newJsonString)");
-        freeValue(conf);
+        freeValue(&conf);
         return 1;
     }
     newDefaultVault_pair.key = "default_vault";
@@ -274,18 +274,18 @@ int setDefaultVault(char* newDefaultVault){
 
     if(modifyObject(conf.value.object,newDefaultVault_pair,indexDefaultVault)){
         LOG_ERROR("Something when wrong while modifing an Json object (modifyObject)");
-        freeValue(conf);
-        freeValue(newDefaultVault_v);
+        freeValue(&conf);
+        freeValue(&newDefaultVault_v);
         return 1;
     }
-    freeValue(newDefaultVault_v);   // modifyObject en a fait une copie
+    freeValue(&newDefaultVault_v);   // modifyObject en a fait une copie
 
     if(writeConf(&conf)){
-        freeValue(conf);
+        freeValue(&conf);
         return 1;
     }
 
-    freeValue(conf);
+    freeValue(&conf);
     return 0;
 }
 
@@ -368,7 +368,11 @@ int readConfStruct(CShieldConf* conf){
         return 1;
     }
     // Hors des limites d'un int : 0, que setUpNewConf remplace par 600000 (comme getPBKDF2Iterations au lancement)
-    conf->pbkdf2_iterations = (iterations < 0 || iterations > INT_MAX) ? 0 : (int)iterations;
+    if(iterations < 0 || iterations > INT_MAX){
+        conf->pbkdf2_iterations = 0;
+    }else{
+        conf->pbkdf2_iterations = (int)iterations;
+    }
     return 0;
 }
 

@@ -83,7 +83,11 @@ static void boxFg(BoxRgb c,int bold){
     if(!bt_isFancy()){
         return;
     }
-    printf("\033[0%s;38;2;%d;%d;%dm",bold ? ";1" : "",c.r,c.g,c.b);
+    if(bold){
+        printf("\033[0;1;38;2;%d;%d;%dm",c.r,c.g,c.b);
+    }else{
+        printf("\033[0;38;2;%d;%d;%dm",c.r,c.g,c.b);
+    }
 }
 
 static void boxReset(void){
@@ -336,7 +340,12 @@ static void boxPutWrapLine(const char** p,size_t w){
             e = boxSkipChars(q,w);                                  // premier mot trop large : coupé à w colonnes
             ww = w;
         }
-        size_t needed = (end == start) ? ww : used + 1 + ww;
+        size_t needed;
+        if(end == start){
+            needed = ww;
+        }else{
+            needed = used + 1 + ww;
+        }
         if(needed > w){
             break;
         }
@@ -352,7 +361,11 @@ static void boxPutWrapLine(const char** p,size_t w){
     while(boxIsSep(*end)){
         end++;
     }
-    *p = (w > 0) ? end : "";     // w = 0 : rien ne peut s'écrire, on abandonne la suite
+    if(w > 0){
+        *p = end;
+    }else{
+        *p = "";        // w = 0 : rien ne peut s'écrire, on abandonne la suite
+    }
 }
 
 // *w devient candidate si candidate est plus large (mesure de la colonne la plus large)
@@ -374,15 +387,30 @@ static void boxFormatDate(const char* iso,int withTime,char* out,size_t outSize)
     if(day >= 0 && sscanf(iso,"%*d-%*d-%*d%*c%d:%d:%d",&h,&m,&s) == 3){
         time_t utc = (time_t)day * 86400 + h * 3600 + m * 60 + s;
         struct tm* local = localtime(&utc);
-        if(local != NULL && strftime(out,outSize,withTime ? "%Y-%m-%d %H:%M:%S" : "%Y-%m-%d",local) > 0){
+        size_t written = 0;
+        if(local != NULL){
+            if(withTime){
+                written = strftime(out,outSize,"%Y-%m-%d %H:%M:%S",local);
+            }else{
+                written = strftime(out,outSize,"%Y-%m-%d",local);
+            }
+        }
+        if(written > 0){
             return;
         }
     }
-    size_t want = withTime ? 19 : 10;
+    size_t want = 10;       // "2026-09-18"
+    if(withTime){
+        want = 19;          // "2026-09-18 14:02:11"
+    }
     size_t i = 0;
     if(iso != NULL){
         for(;i<want && iso[i] != '\0' && i + 1 < outSize;i++){
-            out[i] = (iso[i] == 'T') ? ' ' : iso[i];
+            if(iso[i] == 'T'){
+                out[i] = ' ';
+            }else{
+                out[i] = iso[i];
+            }
         }
     }
     out[i] = '\0';
@@ -416,7 +444,10 @@ static void boxRowEnd(void){
 
 // Une ligne sur deux légèrement plus sombre
 static BoxRgb boxRowTint(BoxRgb c,size_t row){
-    return (row % 2 == 1) ? boxScale(c,84) : c;
+    if(row % 2 == 1){
+        return boxScale(c,84);
+    }
+    return c;
 }
 
 // Haut du cadre, total colonnes de large
@@ -432,7 +463,12 @@ static void boxPutTop(size_t total){
 // Ligne de titre : head en gras, tail plus discret, le tout coupé avec « … » s'il dépasse avail colonnes
 static void boxPutTitleRow(const char* head,const char* tail,size_t avail){
     size_t titleCols = boxCols(head) + boxCols(tail);
-    size_t limit = (titleCols <= avail) ? avail : avail - 1;
+    size_t limit;
+    if(titleCols <= avail){
+        limit = avail;
+    }else{
+        limit = avail - 1;
+    }
     size_t used = 0;
     boxRowStart();
     boxFg(BOX_TITLE,1);
@@ -496,13 +532,22 @@ int bt_boxSingleEntry(const CShieldEntry* entry,int show){
     size_t appW = boxCols(entry->app);
     size_t idW = boxCols(entry->id);
     size_t valueW = BOX_DATE_COLS;
-    boxWiden(&valueW,show ? boxCols(entry->pwd) : BOX_HINT_COLS);
+    if(show){
+        boxWiden(&valueW,boxCols(entry->pwd));
+    }else{
+        boxWiden(&valueW,BOX_HINT_COLS);
+    }
     size_t need = appW + 3 + idW;          // "app › id" tient dans valueW + 11 colonnes
     if(need > 11){
         boxWiden(&valueW,need - 11);
     }
     size_t maxW = boxMaxWidth();
-    size_t capW = (maxW > 15 + BOX_DATE_COLS) ? maxW - 15 : BOX_DATE_COLS;
+    size_t capW;
+    if(maxW > 15 + BOX_DATE_COLS){
+        capW = maxW - 15;
+    }else{
+        capW = BOX_DATE_COLS;
+    }
     if(valueW > capW){
         valueW = capW;
     }
@@ -510,7 +555,12 @@ int bt_boxSingleEntry(const CShieldEntry* entry,int show){
     // Haut + titre : app en gras, id d'une autre teinte
     boxPutTop(valueW + 15);
     size_t avail = valueW + 11;
-    size_t limit = (appW + 3 + idW <= avail) ? avail : avail - 1;
+    size_t limit;
+    if(appW + 3 + idW <= avail){
+        limit = avail;
+    }else{
+        limit = avail - 1;
+    }
     size_t used = 0;
     boxRowStart();
     boxFg(BOX_TITLE,1);
@@ -529,10 +579,17 @@ int bt_boxSingleEntry(const CShieldEntry* entry,int show){
 
     // Password : masqué, ou en clair coupé net toutes les valueW colonnes (jamais tronqué)
     if(show){
-        const char* p = (entry->pwd != NULL) ? entry->pwd : "";
+        const char* p = "";
+        if(entry->pwd != NULL){
+            p = entry->pwd;
+        }
         int firstLine = 1;
         do{
-            boxFicheStart(firstLine ? "Password" : "",label[0]);
+            if(firstLine){
+                boxFicheStart("Password",label[0]);
+            }else{
+                boxFicheStart("",label[0]);
+            }
             boxFg(value[0],0);
             size_t n = boxPutClip(p,valueW);
             p = boxSkipChars(p,n);
@@ -541,7 +598,11 @@ int bt_boxSingleEntry(const CShieldEntry* entry,int show){
             firstLine = 0;
         }while(*p != '\0');
     }else{
-        boxFicheLine("Password",label[0],value[0],(valueW >= BOX_HINT_COLS) ? BOX_HINT : BOX_BULLETS,valueW);
+        if(valueW >= BOX_HINT_COLS){
+            boxFicheLine("Password",label[0],value[0],BOX_HINT,valueW);
+        }else{
+            boxFicheLine("Password",label[0],value[0],BOX_BULLETS,valueW);
+        }
     }
 
     // Tags : séparés par ", ", à la ligne dès que le suivant ne tient plus (virgule en fin de ligne).
@@ -553,14 +614,24 @@ int bt_boxSingleEntry(const CShieldEntry* entry,int show){
         size_t t = 0;                                  // tag en cours
         const char* rest = entry->tags[0];             // partie du tag pas encore affichée
         do{
-            boxFicheStart(nbLines == 0 ? "Tags" : "",label[1]);
+            if(nbLines == 0){
+                boxFicheStart("Tags",label[1]);
+            }else{
+                boxFicheStart("",label[1]);
+            }
             boxFg(value[1],0);
             size_t w = 0;
             int cut = 0;
             while(t < entry->nbOfTags){
                 size_t tagW = boxCols(rest);
-                size_t reserve = (t + 1 < entry->nbOfTags) ? 1 : 0;     // place pour la virgule si un tag suit
-                size_t sep = (w == 0) ? 0 : 2;
+                size_t reserve = 0;
+                if(t + 1 < entry->nbOfTags){
+                    reserve = 1;        // place pour la virgule si un tag suit
+                }
+                size_t sep = 2;         // ", " avant le tag
+                if(w == 0){
+                    sep = 0;            // premier tag de la ligne
+                }
                 if(w + sep + tagW + reserve > valueW){
                     if(w != 0){
                         break;                                          // ne tient pas : ligne suivante
@@ -576,7 +647,11 @@ int bt_boxSingleEntry(const CShieldEntry* entry,int show){
                 boxPutClip(rest,tagW);
                 w += sep + tagW;
                 t++;
-                rest = (t < entry->nbOfTags) ? entry->tags[t] : "";
+                if(t < entry->nbOfTags){
+                    rest = entry->tags[t];
+                }else{
+                    rest = "";
+                }
             }
             if(t < entry->nbOfTags && !cut){
                 fputc(',',stdout);
@@ -589,7 +664,10 @@ int bt_boxSingleEntry(const CShieldEntry* entry,int show){
     }
 
     // Note : coupée aux espaces pour tenir dans valueW colonnes (un mot trop long est coupé net)
-    const char* note = (entry->note != NULL) ? entry->note : "";
+    const char* note = "";
+    if(entry->note != NULL){
+        note = entry->note;
+    }
     while(boxIsSep(*note)){
         note++;
     }
@@ -598,7 +676,11 @@ int bt_boxSingleEntry(const CShieldEntry* entry,int show){
     }else{
         int firstLine = 1;
         do{
-            boxFicheStart(firstLine ? "Note" : "",label[2]);
+            if(firstLine){
+                boxFicheStart("Note",label[2]);
+            }else{
+                boxFicheStart("",label[2]);
+            }
             boxFg(value[2],0);
             boxPutWrapLine(&note,valueW);
             boxRowEnd();
@@ -646,13 +728,19 @@ static size_t boxCellCols(const BoxTable* t,const BoxColumn* c,const CShieldEntr
         case BOX_COL_ID:
             return boxCols(e->id);
         case BOX_COL_PWD:
-            return t->show ? boxCols(e->pwd) : BOX_BULLETS_COLS;
+            if(t->show){
+                return boxCols(e->pwd);
+            }
+            return BOX_BULLETS_COLS;
         case BOX_COL_TAGS:
             return boxTagsCols(e);
         case BOX_COL_UPDATED:
             return 10;
         case BOX_COL_MATCH:
-            return (e->matchingSrc != NULL && e->matchingSrc[0] != '\0') ? boxCols(e->matchingSrc) : 1;
+            if(e->matchingSrc != NULL && e->matchingSrc[0] != '\0'){
+                return boxCols(e->matchingSrc);
+            }
+            return 1;
     }
     return 0;
 }
@@ -671,8 +759,13 @@ static void boxMeasure(BoxTable* t){
         }
         c->w = w;
         int shrinkable = (c->kind == BOX_COL_APP || c->kind == BOX_COL_ID || c->kind == BOX_COL_TAGS || c->kind == BOX_COL_MATCH);
-        size_t floorW = (headerW > BOX_MIN_COL) ? headerW : BOX_MIN_COL;
-        c->minW = (shrinkable && floorW < w) ? floorW : w;
+        size_t floorW = BOX_MIN_COL;
+        boxWiden(&floorW,headerW);          // le plus grand des deux
+        if(shrinkable && floorW < w){
+            c->minW = floorW;
+        }else{
+            c->minW = w;
+        }
     }
 }
 
@@ -723,7 +816,14 @@ static void boxPutTagsCell(const CShieldEntry* e,size_t w,BoxRgb color){
         return;
     }
     size_t total = boxTagsCols(e);
-    size_t limit = (total <= w) ? w : ((w > 0) ? w - 1 : 0);
+    size_t limit;
+    if(total <= w){
+        limit = w;
+    }else if(w > 0){
+        limit = w - 1;
+    }else{
+        limit = 0;
+    }
     size_t used = 0;
     for(size_t i=0;i<e->nbOfTags && used < limit;i++){
         if(i > 0){
@@ -755,7 +855,11 @@ static void boxPutRowCell(const BoxTable* t,const BoxColumn* c,const CShieldEntr
             break;
         case BOX_COL_PWD:
             boxFg(color,0);
-            boxPutCell(t->show ? e->pwd : BOX_BULLETS,c->w);
+            if(t->show){
+                boxPutCell(e->pwd,c->w);
+            }else{
+                boxPutCell(BOX_BULLETS,c->w);
+            }
             break;
         case BOX_COL_TAGS:
             boxPutTagsCell(e,c->w,color);
@@ -767,7 +871,11 @@ static void boxPutRowCell(const BoxTable* t,const BoxColumn* c,const CShieldEntr
             break;
         case BOX_COL_MATCH:
             boxFg(color,0);
-            boxPutCell((e->matchingSrc != NULL && e->matchingSrc[0] != '\0') ? e->matchingSrc : "-",c->w);
+            if(e->matchingSrc != NULL && e->matchingSrc[0] != '\0'){
+                boxPutCell(e->matchingSrc,c->w);
+            }else{
+                boxPutCell("-",c->w);
+            }
             break;
     }
 }
@@ -778,7 +886,11 @@ static void boxTableRule(const BoxTable* t,const char* left,const char* mid,cons
     fputs(bt_sym(left,"+"),stdout);
     for(size_t k=0;k<t->nbOfCols;k++){
         boxPutRepeat(bt_sym("─","-"),t->cols[k].w + 2);
-        fputs(bt_sym((k + 1 < t->nbOfCols) ? mid : right,"+"),stdout);
+        if(k + 1 < t->nbOfCols){
+            fputs(bt_sym(mid,"+"),stdout);
+        }else{
+            fputs(bt_sym(right,"+"),stdout);
+        }
     }
     boxReset();
     fputc('\n',stdout);
@@ -861,21 +973,41 @@ static void boxPrintTable(BoxTable* t){
     boxTableRule(t,"└","┴","┘");
 }
 
+// one si n vaut 1, many sinon ("1 entry", "3 entries")
+static const char* boxPlural(unsigned long long n,const char* one,const char* many){
+    if(n == 1){
+        return one;
+    }
+    return many;
+}
+
 // " - 3 entries" / " - 1 entry"
 static void boxSetCount(BoxTable* t){
-    snprintf(t->tail,sizeof(t->tail)," - %llu %s",(unsigned long long)t->nbOfEntries,(t->nbOfEntries == 1) ? "entry" : "entries");
+    snprintf(t->tail,sizeof(t->tail)," - %llu %s",(unsigned long long)t->nbOfEntries,boxPlural(t->nbOfEntries,"entry","entries"));
 }
 
 // prefix + termes séparés par " AND " ou " OR " ("Tags: gaming AND perso")
 static void boxJoinTerms(char* out,size_t outSize,const char* prefix,char** terms,size_t n,char op){
     int r = snprintf(out,outSize,"%s",prefix);
-    size_t len = (r < 0) ? 0 : (size_t)r;
+    size_t len = 0;
+    if(r > 0){
+        len = (size_t)r;
+    }
     for(size_t i=0;i<n;i++){
         if(len >= outSize){
             break;
         }
-        const char* sep = (i == 0) ? "" : ((op == '&') ? " AND " : " OR ");
-        r = snprintf(out + len,outSize - len,"%s%s",sep,(terms[i] != NULL) ? terms[i] : "");
+        const char* sep = "";
+        if(i > 0 && op == '&'){
+            sep = " AND ";
+        }else if(i > 0){
+            sep = " OR ";
+        }
+        const char* term = "";
+        if(terms[i] != NULL){
+            term = terms[i];
+        }
+        r = snprintf(out + len,outSize - len,"%s%s",sep,term);
         if(r < 0){
             break;
         }
@@ -902,7 +1034,11 @@ int bt_boxMultiEntry(const CShieldEntry* entries,size_t nbOfEntries,int show){
     boxAddColumn(&t,BOX_COL_PWD,"Password");
     boxAddColumn(&t,BOX_COL_TAGS,"Tags");
     boxAddColumn(&t,BOX_COL_UPDATED,"Updated");
-    snprintf(t.head,sizeof(t.head),"%s",(entries[0].app != NULL) ? entries[0].app : "");
+    if(entries[0].app != NULL){
+        snprintf(t.head,sizeof(t.head),"%s",entries[0].app);
+    }else{
+        t.head[0] = '\0';
+    }
     boxSetCount(&t);
     t.gradStart = (BoxRgb){100,215,215};     // turquoise
     t.gradEnd = (BoxRgb){150,130,240};       // indigo
@@ -1008,8 +1144,12 @@ static void boxPutBar(size_t eighths,size_t w,BoxRgb color){
     if(rest > 0){
         fputs(partial[rest - 1],stdout);
     }
+    size_t partialCell = 0;     // la case partielle déjà affichée
+    if(rest > 0){
+        partialCell = 1;
+    }
     boxFg(boxScale(color,40),0);
-    boxPutRepeat(bt_sym("░","."),w - full - ((rest > 0) ? 1 : 0));
+    boxPutRepeat(bt_sym("░","."),w - full - partialCell);
 }
 
 int bt_boxVaults(char** names,const size_t* sizes,size_t nbOfVaults){
@@ -1073,7 +1213,7 @@ int bt_boxVaults(char** names,const size_t* sizes,size_t nbOfVaults){
     // Titre : « Vaults » en gras, le reste (nombre et poids total) plus discret. Size aligné à droite comme ses valeurs.
     char tail[96];
     boxFormatSize(total,text,sizeof(text));
-    snprintf(tail,sizeof(tail)," - %llu %s - %s",(unsigned long long)nbOfVaults,(nbOfVaults == 1) ? "vault" : "vaults",text);
+    snprintf(tail,sizeof(tail)," - %llu %s - %s",(unsigned long long)nbOfVaults,boxPlural(nbOfVaults,"vault","vaults"),text);
     size_t avail = boxFitTitle(&t,boxCols("Vaults") + boxCols(tail),maxW);
     boxPutTableHead(&t,"Vaults",tail,avail,1);
 
@@ -1145,9 +1285,14 @@ int bt_boxApps(const CShieldAppInfo* apps,size_t nbOfApps){
         totalEntries += apps[i].nbOfEntries;
     }
     for(size_t k=0;k<4;k++){
-        size_t floorW = (boxCols(t.cols[k].header) > BOX_MIN_COL) ? boxCols(t.cols[k].header) : BOX_MIN_COL;
+        size_t floorW = BOX_MIN_COL;
+        boxWiden(&floorW,boxCols(t.cols[k].header));    // le plus grand des deux
         int shrinkable = (k == 0 || k == 2);
-        t.cols[k].minW = (shrinkable && floorW < t.cols[k].w) ? floorW : t.cols[k].w;
+        if(shrinkable && floorW < t.cols[k].w){
+            t.cols[k].minW = floorW;
+        }else{
+            t.cols[k].minW = t.cols[k].w;
+        }
     }
 
     size_t maxW = boxMaxWidth();
@@ -1165,8 +1310,8 @@ int bt_boxApps(const CShieldAppInfo* apps,size_t nbOfApps){
     boxSetGradient(&t,(BoxRgb){70,200,110},(BoxRgb){90,205,175});       // émeraude -> vert d'eau
 
     char tail[96];
-    snprintf(tail,sizeof(tail)," - %llu %s - %llu %s",(unsigned long long)nbOfApps,(nbOfApps == 1) ? "app" : "apps",
-             (unsigned long long)totalEntries,(totalEntries == 1) ? "entry" : "entries");
+    snprintf(tail,sizeof(tail)," - %llu %s - %llu %s",(unsigned long long)nbOfApps,boxPlural(nbOfApps,"app","apps"),
+             (unsigned long long)totalEntries,boxPlural(totalEntries,"entry","entries"));
     size_t avail = boxFitTitle(&t,boxCols("Apps") + boxCols(tail),maxW);
     boxPutTableHead(&t,"Apps",tail,avail,1);
 
@@ -1237,8 +1382,12 @@ int bt_boxActionLog(const CShieldLogAction* actions,size_t nbOfActions,size_t to
     for(size_t k=0;k<4;k++){
         t.cols[k].minW = t.cols[k].w;
     }
-    t.cols[2].minW = (t.cols[2].w < BOX_MIN_COL) ? t.cols[2].w : BOX_MIN_COL;
-    t.cols[3].minW = (t.cols[3].w < BOX_MIN_COL) ? t.cols[3].w : BOX_MIN_COL;
+    for(size_t k=2;k<4;k++){
+        t.cols[k].minW = BOX_MIN_COL;           // le plus petit des deux
+        if(t.cols[k].w < BOX_MIN_COL){
+            t.cols[k].minW = t.cols[k].w;
+        }
+    }
     size_t maxW = boxMaxWidth();
     boxShrinkToFit(&t,maxW);
 
@@ -1250,7 +1399,7 @@ int bt_boxActionLog(const CShieldLogAction* actions,size_t nbOfActions,size_t to
 
     char tail[96];
     if(nbOfActions == total){
-        snprintf(tail,sizeof(tail)," - %llu %s",(unsigned long long)total,(total == 1) ? "action" : "actions");
+        snprintf(tail,sizeof(tail)," - %llu %s",(unsigned long long)total,boxPlural(total,"action","actions"));
     }else{
         snprintf(tail,sizeof(tail)," - %llu of %llu actions",(unsigned long long)nbOfActions,(unsigned long long)total);
     }
@@ -1273,16 +1422,30 @@ int bt_boxActionLog(const CShieldLogAction* actions,size_t nbOfActions,size_t to
         char sym[2] = {c,'\0'};
 
         // Vault et Action trop longs continuent sur les lignes suivantes de la même case (symbole et date vides)
-        const char* vault = (actions[i].vault != NULL) ? actions[i].vault : "";
-        const char* action = (actions[i].action != NULL) ? actions[i].action : "";
+        const char* vault = "";
+        if(actions[i].vault != NULL){
+            vault = actions[i].vault;
+        }
+        const char* action = "";
+        if(actions[i].action != NULL){
+            action = actions[i].action;
+        }
         int first = 1;
         do{
             boxRowStart();
             boxFg(symColor,1);
-            boxPutCell(first ? sym : "",t.cols[0].w);
+            if(first){
+                boxPutCell(sym,t.cols[0].w);
+            }else{
+                boxPutCell("",t.cols[0].w);
+            }
             boxRowSep();
             boxFg(boxRowTint(t.cols[1].tint,i),0);
-            boxPutCell(first ? actions[i].date : "",t.cols[1].w);
+            if(first){
+                boxPutCell(actions[i].date,t.cols[1].w);
+            }else{
+                boxPutCell("",t.cols[1].w);
+            }
             boxRowSep();
             boxFg(boxRowTint(t.cols[2].tint,i),1);
             boxPutWrapLine(&vault,t.cols[2].w);
@@ -1346,8 +1509,12 @@ int bt_boxErrorLog(const CShieldLogError* errors,size_t nbOfErrors,size_t total)
     }
     // Seuls Where et Reason peuvent être réduits (leur texte continue alors à la ligne)
     t.cols[0].minW = t.cols[0].w;
-    t.cols[1].minW = (t.cols[1].w < BOX_MIN_COL) ? t.cols[1].w : BOX_MIN_COL;
-    t.cols[2].minW = (t.cols[2].w < BOX_MIN_COL) ? t.cols[2].w : BOX_MIN_COL;
+    for(size_t k=1;k<3;k++){
+        t.cols[k].minW = BOX_MIN_COL;           // le plus petit des deux
+        if(t.cols[k].w < BOX_MIN_COL){
+            t.cols[k].minW = t.cols[k].w;
+        }
+    }
     size_t maxW = boxMaxWidth();
     boxShrinkToFit(&t,maxW);
 
@@ -1355,7 +1522,7 @@ int bt_boxErrorLog(const CShieldLogError* errors,size_t nbOfErrors,size_t total)
 
     char tail[96];
     if(nbOfErrors == total){
-        snprintf(tail,sizeof(tail)," - %llu %s",(unsigned long long)total,(total == 1) ? "error" : "errors");
+        snprintf(tail,sizeof(tail)," - %llu %s",(unsigned long long)total,boxPlural(total,"error","errors"));
     }else{
         snprintf(tail,sizeof(tail)," - %llu of %llu errors",(unsigned long long)nbOfErrors,(unsigned long long)total);
     }
@@ -1365,12 +1532,19 @@ int bt_boxErrorLog(const CShieldLogError* errors,size_t nbOfErrors,size_t total)
     for(size_t i=0;i<nbOfErrors;i++){
         // Where et Reason trop longs continuent sur les lignes suivantes de la même case (date vide)
         const char* where = boxShortWhere(errors[i].where);
-        const char* reason = (errors[i].reason != NULL) ? errors[i].reason : "";
+        const char* reason = "";
+        if(errors[i].reason != NULL){
+            reason = errors[i].reason;
+        }
         int first = 1;
         do{
             boxRowStart();
             boxFg(boxRowTint(t.cols[0].tint,i),0);
-            boxPutCell(first ? errors[i].date : "",t.cols[0].w);
+            if(first){
+                boxPutCell(errors[i].date,t.cols[0].w);
+            }else{
+                boxPutCell("",t.cols[0].w);
+            }
             boxRowSep();
             boxFg(boxRowTint(t.cols[1].tint,i),0);
             boxPutWrapLine(&where,t.cols[1].w);
@@ -1401,7 +1575,11 @@ static long boxDayNumber(const char* iso){
     }
     long era = y / 400;
     long yoe = y - era * 400;
-    long doy = (153 * (m + ((m > 2) ? -3 : 9)) + 2) / 5 + d - 1;
+    long monthShift = 9;        // l'année commence en mars : janvier et février sont les mois 10 et 11
+    if(m > 2){
+        monthShift = -3;
+    }
+    long doy = (153 * (m + monthShift) + 2) / 5 + d - 1;
     long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     return era * 146097 + doe - 719468;
 }
@@ -1409,14 +1587,20 @@ static long boxDayNumber(const char* iso){
 // L'historique d'une entrée a nbOfOldPassword + 1 lignes : la ligne 0 est le mot de passe actuel (entry->pwd),
 // la ligne i >= 1 est entry->password_history[i - 1].
 static const char* boxHistPwd(const CShieldEntry* e,size_t row){
-    return (row == 0) ? e->pwd : e->password_history[row - 1];
+    if(row == 0){
+        return e->pwd;
+    }
+    return e->password_history[row - 1];
 }
 
 // Date à laquelle le mot de passe de la ligne row a été défini. password_history_dates[row] est la date où password_history[row] (la ligne
 // row + 1, plus ancienne) a été remplacé, donc celle où la ligne row a été définie. Le plus ancien n'a jamais été remplacé
 // par rien : il date de la création de l'entrée.
 static const char* boxHistSetOn(const CShieldEntry* e,size_t row){
-    return (row < e->nbOfOldPassword) ? e->password_history_dates[row] : e->created;
+    if(row < e->nbOfOldPassword){
+        return e->password_history_dates[row];
+    }
+    return e->created;
 }
 
 // Durée d'usage du mot de passe de la ligne row : « current » pour le plus récent, sinon l'écart avec le suivant plus récent
@@ -1474,7 +1658,11 @@ int bt_boxPwdHistory(const CShieldEntry* entry,int show){
         boxWiden(&t.cols[2].w,boxCols(text));
         snprintf(text,sizeof(text),"%llu",(unsigned long long)boxCols(boxHistPwd(entry,i)));
         boxWiden(&t.cols[3].w,boxCols(text));
-        boxWiden(&t.cols[4].w,show ? boxCols(boxHistPwd(entry,i)) : BOX_BULLETS_COLS);
+        if(show){
+            boxWiden(&t.cols[4].w,boxCols(boxHistPwd(entry,i)));
+        }else{
+            boxWiden(&t.cols[4].w,BOX_BULLETS_COLS);
+        }
     }
     for(size_t k=0;k<5;k++){
         t.cols[k].minW = t.cols[k].w;
@@ -1496,9 +1684,17 @@ int bt_boxPwdHistory(const CShieldEntry* entry,int show){
     }
 
     char head[512];
-    snprintf(head,sizeof(head),"%s%s%s",(entry->app != NULL) ? entry->app : "",bt_sym(" › "," / "),(entry->id != NULL) ? entry->id : "");
+    const char* app = "";
+    if(entry->app != NULL){
+        app = entry->app;
+    }
+    const char* id = "";
+    if(entry->id != NULL){
+        id = entry->id;
+    }
+    snprintf(head,sizeof(head),"%s%s%s",app,bt_sym(" › "," / "),id);
     char tail[64];
-    snprintf(tail,sizeof(tail)," - history - %llu %s",(unsigned long long)nbOfPasswords,(nbOfPasswords == 1) ? "password" : "passwords");
+    snprintf(tail,sizeof(tail)," - history - %llu %s",(unsigned long long)nbOfPasswords,boxPlural(nbOfPasswords,"password","passwords"));
     size_t avail = boxFitTitle(&t,boxCols(head) + boxCols(tail),maxW);
     boxPutTableHead(&t,head,tail,avail,3);
 
@@ -1506,8 +1702,13 @@ int bt_boxPwdHistory(const CShieldEntry* entry,int show){
     for(size_t i=0;i<nbOfPasswords;i++){
         BoxRgb tint = boxMix(gradStart,gradEnd,i,nbOfPasswords);
         boxRowStart();
-        boxFg(tint,(i == 0) ? 1 : 0);
-        fputs((i == 0) ? bt_sym("●","*") : " ",stdout);
+        if(i == 0){
+            boxFg(tint,1);                      // mot de passe actuel : gras et marqué
+            fputs(bt_sym("●","*"),stdout);
+        }else{
+            boxFg(tint,0);
+            fputs(" ",stdout);
+        }
         boxRowSep();
         boxFg(tint,0);
         boxFormatDate(boxHistSetOn(entry,i),1,date,sizeof(date));
@@ -1523,7 +1724,11 @@ int bt_boxPwdHistory(const CShieldEntry* entry,int show){
         if(withPwd){
             boxRowSep();
             boxFg(tint,0);
-            boxPutCell(show ? boxHistPwd(entry,i) : BOX_BULLETS,t.cols[4].w);
+            if(show){
+                boxPutCell(boxHistPwd(entry,i),t.cols[4].w);
+            }else{
+                boxPutCell(BOX_BULLETS,t.cols[4].w);
+            }
         }
         boxRowEnd();
     }

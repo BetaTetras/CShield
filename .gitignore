@@ -7,6 +7,7 @@
 *.exe
 # Exécutable Linux (sans extension) produit par make
 /UNSTABLE/cshield
+/UNSTABLE/dist/
 
 # ── Données utilisateur : ne jamais commiter ─────────────────
 # Coffres chiffrés de mots de passe (extension actuelle et ancienne)

@@ -79,7 +79,10 @@ void bt_setFancy(int fancy){
 }
 
 const char* bt_sym(const char* fancy,const char* simple){
-    return fancyMode ? fancy : simple;
+    if(fancyMode){
+        return fancy;
+    }
+    return simple;
 }
 
 void printf_RGB(int r, int g, int b, const char* format, ...) {
@@ -210,8 +213,12 @@ void bt_printPromptConfirm(const char* label,int defaultAnswer){
         label = "Accept";
     }
     // La réponse par défaut (Entrée seule) est en majuscule
-    const char* yes = defaultAnswer ? "Y" : "y";
-    const char* no = defaultAnswer ? "n" : "N";
+    const char* yes = "y";
+    const char* no = "N";
+    if(defaultAnswer){
+        yes = "Y";
+        no = "n";
+    }
     initConsole();
     if(!fancyMode){
         printf("[ASK] %s ? [%s/%s] : ",label,yes,no);

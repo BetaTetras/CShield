@@ -45,46 +45,46 @@ int addEntry(JsonValue *vaultRoot,const CShieldParams* entry){
         JsonValue newApp = initJsonValue(JSON_OBJECT);
         if(newJsonObject(&newApp)){
             LOG_ERROR("Creation of an object failed (newJsonObject)");
-            freeValue(newApp);
+            freeValue(&newApp);
             return 1;
         }
         JsonValue newID = initJsonValue(JSON_OBJECT);
         if(newJsonObject(&newID)){
             LOG_ERROR("Creation of an object failed (newJsonObject)");
-            freeValue(newApp);
+            freeValue(&newApp);
             return 1;
         }
         if(generateNewBlankEntry(newID.value.object)){
-            freeValue(newApp);
-            freeValue(newID);
+            freeValue(&newApp);
+            freeValue(&newID);
             LOG_ERROR("Generation of a blank entry failed (generateNewBlankEntry)");
             return 1;
         }
         state = fillUpWithEntry(newID.value.object,entry);
         if(state == 1){
-            freeValue(newApp);
-            freeValue(newID);
+            freeValue(&newApp);
+            freeValue(&newID);
             LOG_ERROR("Filling of an object from an entry failed (fillUpWithEntry)");
             return 1;
         }else if(state == API_EMPTY_PWD){
-            freeValue(newApp);
-            freeValue(newID);
+            freeValue(&newApp);
+            freeValue(&newID);
             return API_EMPTY_PWD;
         }
         if(addToObject(newApp.value.object,entry->id,newID,0)){
-            freeValue(newApp);
-            freeValue(newID);
+            freeValue(&newApp);
+            freeValue(&newID);
             LOG_ERROR("Adding a new value in an object failed (addToObject)");
             return 1;
         }
         if(addToObject(apps_p->value.object,entry->app,newApp,apps_p->value.object->nbOfElement)){
-            freeValue(newApp);
-            freeValue(newID);
+            freeValue(&newApp);
+            freeValue(&newID);
             LOG_ERROR("Adding a new value in an object failed (addToObject)");
             return 1;
         }
-        freeValue(newApp);
-        freeValue(newID);
+        freeValue(&newApp);
+        freeValue(&newID);
     }else{
         JsonValue *IDs_p = &apps_p->value.object->listeOfPair[indexApp].value;
         size_t indexID = getIndexFromObjectWithKey(IDs_p->value.object,entry->id);
@@ -96,25 +96,25 @@ int addEntry(JsonValue *vaultRoot,const CShieldParams* entry){
                 return 1;
             }
             if(generateNewBlankEntry(newID.value.object)){
-                freeValue(newID);
+                freeValue(&newID);
                 LOG_ERROR("Generation of a blank entry failed (generateNewBlankEntry)");
                 return 1;
             }
             state = fillUpWithEntry(newID.value.object,entry);
             if(state == 1){
-                freeValue(newID);
+                freeValue(&newID);
                 LOG_ERROR("Filling of an object from an entry failed (fillUpWithEntry)");
                 return 1;
             }else if(state == API_EMPTY_PWD){
-                freeValue(newID);
+                freeValue(&newID);
                 return API_EMPTY_PWD;
             }
             if(addToObject(IDs_p->value.object,entry->id,newID,IDs_p->value.object->nbOfElement)){
-                freeValue(newID);
+                freeValue(&newID);
                 LOG_ERROR("Adding a new value in an object failed (addToObject)");
                 return 1;
             }
-            freeValue(newID);
+            freeValue(&newID);
         }else{  
             return API_ALREADY_EXISTS;
         }
@@ -295,7 +295,7 @@ int modEntry(JsonValue *vaultRoot,const CShieldParams* entry,size_t* indexBadTag
                     LOG_ERROR("newJsonValue failed (newJsonString(&note_v,entry->note))");
                     return 1;
                 }
-                freeValue(selectedObject->listeOfPair[indexNote].value);
+                freeValue(&selectedObject->listeOfPair[indexNote].value);
                 selectedObject->listeOfPair[indexNote].value = note_v;
             }
             if(entry->newPassword == 1){
@@ -324,19 +324,19 @@ int modEntry(JsonValue *vaultRoot,const CShieldParams* entry,size_t* indexBadTag
                         JsonValue tag;
                         if(newJsonString(&tag,entry->tags.items[i])){
                             LOG_ERROR("newJsonValue failed (newJsonString(&tag,entry->tags.items[i]))");
-                            freeValue(newTags);
+                            freeValue(&newTags);
                             return 1;
                         }
                         state = addToArray(newTags.value.array,tag,i);
-                        freeValue(tag);
+                        freeValue(&tag);
                         if(state == 1){
                             LOG_ERROR("Adding a new value in an array failed (addToArray)");
-                            freeValue(newTags);
+                            freeValue(&newTags);
                             return 1;
                         }
                     }
                     // Affectation du nouvelle array -> On écrase l'ancien !!! 
-                    freeValue(selectedObject->listeOfPair[indexTags].value);
+                    freeValue(&selectedObject->listeOfPair[indexTags].value);
                     selectedObject->listeOfPair[indexTags].value.value.array = newTags.value.array;
                 }else if(entry->tagsMethod == TAGS_ADD){
                     size_t numberOfTags = selectedObject->listeOfPair[indexTags].value.value.array->nbOfElement;
@@ -348,12 +348,12 @@ int modEntry(JsonValue *vaultRoot,const CShieldParams* entry,size_t* indexBadTag
                         }
                         if(getIndexFromArray(selectedObject->listeOfPair[indexTags].value.value.array,newtag) != (size_t)-1){
                             // Le tag existe deja
-                            freeValue(newtag);
+                            freeValue(&newtag);
                             *indexBadTag = i-numberOfTags;
                             return API_TAG_ALREADY_HERE;
                         }
                         state = addToArray(selectedObject->listeOfPair[indexTags].value.value.array,newtag,i);
-                        freeValue(newtag);
+                        freeValue(&newtag);
                         if(state == 1){
                             LOG_ERROR("Adding a new value in an array failed (addToArray)");
                             return 1;
@@ -367,7 +367,7 @@ int modEntry(JsonValue *vaultRoot,const CShieldParams* entry,size_t* indexBadTag
                             return 1;
                         }
                         size_t indexToErase = getIndexFromArray(selectedObject->listeOfPair[indexTags].value.value.array,targetTag);
-                        freeValue(targetTag);
+                        freeValue(&targetTag);
                         if(indexToErase == (size_t)-1){
                             // Le tag n'existe pas
                             *indexBadTag = i;
@@ -391,7 +391,7 @@ int modEntry(JsonValue *vaultRoot,const CShieldParams* entry,size_t* indexBadTag
                 LOG_ERROR("Impossible to fetch current time (getTime)");
                 return 1;
             }
-            freeValue(selectedObject->listeOfPair[indexUpdated_at].value);
+            freeValue(&selectedObject->listeOfPair[indexUpdated_at].value);
             selectedObject->listeOfPair[indexUpdated_at].value.value.string = updated_at_str;
         }
     }
@@ -428,7 +428,7 @@ int modPassword(JsonObject *obj,char* newPassword){
         state = bt_strcpy(&password,obj->listeOfPair[indexPassword].value.value.string);
         if(state == 1){
             LOG_ERROR("Copy of a string failed (bt_strcpy)");
-            freeValue(oldPassword_v);
+            freeValue(&oldPassword_v);
             return 1;
         }
         JsonValue password_v = initJsonValue(JSON_STRING);
@@ -437,8 +437,8 @@ int modPassword(JsonObject *obj,char* newPassword){
         char* date = NULL;
         state = getTime(&date);
         if(state == 1){
-            freeValue(password_v);
-            freeValue(oldPassword_v);
+            freeValue(&password_v);
+            freeValue(&oldPassword_v);
             LOG_ERROR("Impossible to fetch current time (getTime)");
             return 1;
         }
@@ -447,24 +447,24 @@ int modPassword(JsonObject *obj,char* newPassword){
         date_v.value.string = date;
 
         state = addToObject(oldPassword_v.value.object,"password",password_v,0);
-        freeValue(password_v);
+        freeValue(&password_v);
         if(state == 1){
-            freeValue(date_v);
-            freeValue(oldPassword_v);
+            freeValue(&date_v);
+            freeValue(&oldPassword_v);
             LOG_ERROR("Adding a new value in an object failed (addToObject)");
             return 1;
         }
         state = addToObject(oldPassword_v.value.object,"changed_at",date_v,1);
-        freeValue(date_v);
+        freeValue(&date_v);
         if(state == 1){
-            freeValue(oldPassword_v);
+            freeValue(&oldPassword_v);
             LOG_ERROR("Adding a new value in an object failed (addToObject)");
             return 1;
         }
 
         size_t numberOfElementHistory  = obj->listeOfPair[indexHistory].value.value.array->nbOfElement;
         state = addToArray(arrayHistory_p,oldPassword_v,numberOfElementHistory);
-        freeValue(oldPassword_v);
+        freeValue(&oldPassword_v);
         if(state == 1){
             LOG_ERROR("Adding a new value in an array failed (addToArray)");
             return 1;
@@ -475,7 +475,7 @@ int modPassword(JsonObject *obj,char* newPassword){
         LOG_ERROR("newJsonValue failed (newJsonString(&newPassword_v,newPassword))");
         return 1;
     }
-    freeValue(obj->listeOfPair[indexPassword].value);
+    freeValue(&obj->listeOfPair[indexPassword].value);
     obj->listeOfPair[indexPassword].value = newPassword_v;
     stringToZero(newPassword,bt_strlen(newPassword)+1);
 
@@ -1461,17 +1461,21 @@ int isOneWordMatching(char** listeOfWord,size_t nbOfWord,CShieldEntry entry,char
     // "app, id, note, tags" = 19 caractères au maximum
     char src_str[24] = "";
     size_t len = 0;
+    const char* sep = "";       // devient ", " dès qu'un premier champ est écrit
     if(inApp){
-        len += (size_t)snprintf(src_str + len,sizeof(src_str) - len,"%sapp",len ? ", " : "");
+        len += (size_t)snprintf(src_str + len,sizeof(src_str) - len,"%sapp",sep);
+        sep = ", ";
     }
     if(inId){
-        len += (size_t)snprintf(src_str + len,sizeof(src_str) - len,"%sid",len ? ", " : "");
+        len += (size_t)snprintf(src_str + len,sizeof(src_str) - len,"%sid",sep);
+        sep = ", ";
     }
     if(inNote){
-        len += (size_t)snprintf(src_str + len,sizeof(src_str) - len,"%snote",len ? ", " : "");
+        len += (size_t)snprintf(src_str + len,sizeof(src_str) - len,"%snote",sep);
+        sep = ", ";
     }
     if(inTags){
-        len += (size_t)snprintf(src_str + len,sizeof(src_str) - len,"%stags",len ? ", " : "");
+        len += (size_t)snprintf(src_str + len,sizeof(src_str) - len,"%stags",sep);
     }
     if(bt_strcpy(whereItMatch,src_str)){
         LOG_ERROR("Copy of a string failed (bt_strcpy)");
@@ -1501,7 +1505,7 @@ int generateNewBlankEntry(JsonObject* objDest){
     JsonValue password_history_v = initJsonValue(JSON_ARRAY);
     if(newJsonArray(&password_history_v)){
         LOG_ERROR("Creation of an array failed (newJsonArray)");
-        freeValue(tags_v);
+        freeValue(&tags_v);
         return 1;
     }
     JsonValue created_at_v = initJsonValue(JSON_STRING);
@@ -1595,7 +1599,7 @@ int fillUpWithEntry(JsonObject* obj,const CShieldParams* entry){
             LOG_ERROR("newJsonValue failed (newJsonString(&note_v,entry->note))");
             return 1;
         }
-        freeValue(obj->listeOfPair[indexNote].value);
+        freeValue(&obj->listeOfPair[indexNote].value);
         obj->listeOfPair[indexNote].value = note_v;
     }
 
@@ -1615,18 +1619,18 @@ int fillUpWithEntry(JsonObject* obj,const CShieldParams* entry){
             JsonValue tag_v;
             if(newJsonString(&tag_v,entry->tags.items[i])){
                 LOG_ERROR("newJsonValue failed (newJsonString(&tag_v,entry->tags.items[i]))");
-                freeValue(newArray);
+                freeValue(&newArray);
                 return 1;
             }
             state = addToArray(newArray.value.array,tag_v,i);
-            freeValue(tag_v);
+            freeValue(&tag_v);
             if(state){
-                freeValue(newArray);
+                freeValue(&newArray);
                 LOG_ERROR("Adding a new value in an array failed (addToArray)");
                 return 1;
             }
         }
-        freeValue(obj->listeOfPair[indexTags].value);
+        freeValue(&obj->listeOfPair[indexTags].value);
         obj->listeOfPair[indexTags].value = newArray;
     }
     return 0;
