@@ -5,6 +5,8 @@
 ![Badge OS](https://img.shields.io/badge/OS%20:-LINUX%20%7C%20WINDOWS-blue?style=plastic)
 ![Badge État](https://img.shields.io/badge/État%20%3A-Beta-orange?style=plastic)
 
+![CShield : tes mots de passe, vite et en sécurité](docs/images/banner.png)
+
 [English](README.md) | *Français*
 
 **CShield** est un gestionnaire de mots de passe écrit en C, avec une application de bureau et une ligne de commande : tes mots de passe sont rangés dans des coffres chiffrés sur ta propre machine, sans cloud et sans compte.

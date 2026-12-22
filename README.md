@@ -5,6 +5,8 @@
 ![Badge OS](https://img.shields.io/badge/OS%20:-LINUX%20%7C%20WINDOWS-blue?style=plastic)
 ![Badge Status](https://img.shields.io/badge/Status%20%3A-Beta-orange?style=plastic)
 
+![CShield: your passwords, fast and safe](docs/images/banner.png)
+
 *English* | [Français](README.fr.md)
 
 **CShield** is a password manager written in C, with a desktop app and a command line: your passwords are stored in encrypted vaults on your own machine, with no cloud and no account.
