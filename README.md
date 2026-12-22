@@ -11,7 +11,13 @@
 
 **CShield** is a password manager written in C, with a desktop app and a command line: your passwords are stored in encrypted vaults on your own machine, with no cloud and no account.
 
-**[⬇️ Download the latest version](https://github.com/BetaTetras/CShield/releases/latest)** for Windows or Linux
+**[⬇️ Télécharger la dernière version](https://github.com/BetaTetras/CShield/releases/latest)** pour Windows ou Linux
+
+https://github.com/user-attachments/assets/...
+
+*Musique : [Nassau of Lyrailie](https://www.youtube.com/watch?v=ECkSkq0dRmo)*
+
+## 🔀 | STABLE ou UNSTABLE ?
 
 ## 🔀 | STABLE or UNSTABLE?
 CShield comes in two versions. They do the same thing, pass the same tests and open the same vaults: only the libraries change.
