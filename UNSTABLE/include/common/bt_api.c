@@ -1397,17 +1397,18 @@ int isOneTagsMatching(char** listeOfTags,size_t nbOfTags,char** listeOfSearchedT
             }
         }
     }else if(logicalOperator == '&'){
-        size_t nbOfFoundedTags = 0;
-        for(size_t i=0;i<nbOfTags;i++){
-            for(size_t j=0;j<nbOfSearchedTags;j++){
+        for(size_t j=0;j<nbOfSearchedTags;j++){
+            int found = 0;
+            for(size_t i=0;i<nbOfTags;i++){
                 if(bt_strcmp(listeOfTags[i],listeOfSearchedTags[j]) == 0){
-                    nbOfFoundedTags++;
+                    found = 1;
                 }
             }
+            if(!found){
+                return 0;       // un tag cherché manque
+            }
         }
-        if(nbOfFoundedTags == nbOfSearchedTags){
-            return 1;
-        }
+        return 1;
     }
 
     return 0;

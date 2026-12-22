@@ -215,7 +215,23 @@ typedef struct{
 }CShieldOpenedVault;
 
 static void closeVault(CShieldOpenedVault* v){
-    //TODO
+    if(v->encrypted != NULL){
+        uint8_tToZero(v->encrypted,v->encryptedSize);
+    }
+    if(v->decrypted != NULL){
+        uint8_tToZero(v->decrypted,v->decryptedSize + 1);
+    }
+    nukeString(v->pwd,bt_strlen(v->pwd));
+    free(v->encrypted);
+    free(v->decrypted);
+    free(v->pwd);
+    free(v->path);
+    freeValue(&v->root);
+    v->encrypted = NULL;
+    v->decrypted = NULL;
+    v->pwd = NULL;
+    v->path = NULL;
+    newJsonNull(&v->root);
 }
 
 // Affiche le message qui correspond à un retour non nul de bt_fgetss (1 erreur système, 2 saisie vide, 3 annulée)
@@ -272,19 +288,91 @@ static int askNewPassword(char** dest,const char* context,const char* subContext
 // Demande le mot de passe maître, lit le vault et le déchiffre en mémoire.
 // 0 si OK ; 1 sinon (message déjà affiché, tout est déjà libéré)
 static int openVault(CShieldOpenedVault* v,const char* vaultName){
-    //TODO
+    *v = (CShieldOpenedVault){0};
+    v->name = vaultName;
+    newJsonNull(&v->root);
+
+    bt_printPromptPassword(vaultName,NULL,"Master password");
+    int state = bt_fgetss(&v->pwd);
+    if(state != 0){
+        printFgetssError(state);
+        closeVault(v);
+        return 1;
+    }
+
+    if(getVaultPathFromName(&v->path,vaultName)){
+        print_ERR(ERR_SYSTEM_MSG);
+        closeVault(v);
+        return 1;
+    }
+
+    state = readVault(&v->encrypted,&v->encryptedSize,v->path);
+    if(state != 0){
+        if(state == 2){
+            print_ERR("Vault size >= 64 MB");
+        }else{
+            print_ERR(ERR_SYSTEM_MSG);
+        }
+        closeVault(v);
+        return 1;
+    }
+
+    state = AES_GCM_Decrypt(&v->decrypted,&v->decryptedSize,v->encrypted,v->encryptedSize,v->pwd);
+    if(AES_GCM_Decrypt_returnCodeHandler(state)){
+        if(state == AES_ERR_MDP){
+            bt_logAction(ACTION_WRONG_PWD,vaultName,1);
+        }
+        closeVault(v);
+        return 1;
+    }
+    return 0;
 }
 
 // Lit le JSON déchiffré dans v->root et vérifie que ce CShield sait le lire (version du vault <= VERSION_CSHIELD).
 // 0 si OK ; 1 sinon (message déjà affiché, l'appelant doit encore faire closeVault)
 static int parseVault(CShieldOpenedVault* v){
-    //TODO
+    v->root = initCson((char*)v->decrypted);
+    int state = isSupportedVersion(&v->root);
+    if(state == API_NEWER_VAULT){
+        print_WRN("Vault '%s' was written by a newer version of CShield (v%.1f), update CShield (v%.1f) to open it",
+                  v->name,getVersionVault(v->root),VERSION_CSHIELD);
+        return 1;
+    }else if(state != 0){
+        print_ERR(ERR_SYSTEM_MSG);
+        return 1;
+    }
+    return 0;
 }
 
 // Réécrit v->root dans le vault : JSON -> texte -> chiffrement -> fichier.
 // 0 si OK ; 1 sinon (message déjà affiché, l'appelant doit encore faire closeVault)
 static int saveVault(CShieldOpenedVault* v,int pbkdf2Iterations){
-    //TODO
+    if(setVaultVersion(&v->root)){      // le vault prend la version de ce CShield
+        print_ERR(ERR_SYSTEM_MSG);
+        return 1;
+    }
+    char* jsonTmp = NULL;
+    if(sprintfValue(&jsonTmp,v->root)){
+        print_ERR("An error occurred while converting a JsonValue to a string");
+        return 1;
+    }
+    uint8_tToZero(v->decrypted,v->decryptedSize + 1);
+    free(v->decrypted);
+    v->decrypted = (uint8_t*)jsonTmp;
+    v->decryptedSize = bt_strlen(jsonTmp);
+
+    free(v->encrypted);         // chiffré : pas besoin de l'effacer
+    v->encrypted = NULL;
+    int state = AES_GCM_Encrypt(&v->encrypted,&v->encryptedSize,v->decrypted,v->decryptedSize,v->pwd,pbkdf2Iterations);
+    if(AES_GCM_Encrypt_returnCodeHandler(state)){
+        return 1;
+    }
+
+    if(writeVault(v->encrypted,v->encryptedSize,v->path)){
+        print_ERR(ERR_SYSTEM_MSG);
+        return 1;
+    }
+    return 0;
 }
 
 static int cmdCreate(int argc,char* argv[],int pbkdf2Iterations){
@@ -347,7 +435,7 @@ static int cmdCreate(int argc,char* argv[],int pbkdf2Iterations){
         }
     }
 
-    state = addEntry(&v.root,&e);      //TODO
+    state = addEntry(&v.root,&e);
     if(state != 0){
         if(state == 1){
             print_ERR(ERR_SYSTEM_MSG);
@@ -407,7 +495,7 @@ static int cmdDelete(int argc,char* argv[],int pbkdf2Iterations){
         return 1;
     }
 
-    // 2. On extrait son JSON avec CSON pour le manipuler (et on vérifie sa version)
+    // 2. On extrait son JSON avec yyjson pour le manipuler (et on vérifie sa version)
     if(parseVault(&v)){
         closeVault(&v);
         bt_freeCShieldParams(&e);
@@ -416,7 +504,7 @@ static int cmdDelete(int argc,char* argv[],int pbkdf2Iterations){
 
     // 3. On applique l'api
     int numberOfRemovedEntry;
-    state = removeEntry(&v.root,&e,&numberOfRemovedEntry);      //TODO
+    state = removeEntry(&v.root,&e,&numberOfRemovedEntry);
     if(state == 1 || state == API_NO_APP || state == API_NO_ID){
         if(state == 1){
             print_ERR(ERR_SYSTEM_MSG);
@@ -494,7 +582,7 @@ static int cmdModify(int argc,char* argv[],int pbkdf2Iterations){
     }
 
     size_t badtag = (size_t)-1;
-    state = modEntry(&v.root,&e,&badtag);      //TODO
+    state = modEntry(&v.root,&e,&badtag);
     if(state != 0){
         if(state == 1){
             print_ERR(ERR_SYSTEM_MSG);
@@ -565,7 +653,7 @@ static int cmdShow(int argc,char* argv[],int pbkdf2Iterations){
     int ret = 0;
     if(box == SHW_SINGLE){
         CShieldEntry entry;
-        state = getSingleEntry(&v.root,&entry,&e);      //TODO
+        state = getSingleEntry(&v.root,&entry,&e);
         if(state == 1){
             print_ERR(ERR_SYSTEM_MSG);
             ret = 1;
@@ -582,7 +670,7 @@ static int cmdShow(int argc,char* argv[],int pbkdf2Iterations){
     }else if(box == SHW_APP){
         CShieldEntry* entries;
         size_t numberOfEntries;
-        state = getAllFromApp(&v.root,&entries,&numberOfEntries,&e);      //TODO
+        state = getAllFromApp(&v.root,&entries,&numberOfEntries,&e);
         if(state == 1){
             print_ERR(ERR_SYSTEM_MSG);
             ret = 1;
@@ -599,7 +687,7 @@ static int cmdShow(int argc,char* argv[],int pbkdf2Iterations){
     }else if(box == SHW_TAGS){
         CShieldEntry* entries;
         size_t numberOfEntries;
-        state = getMatchingTags(&v.root,&entries,&numberOfEntries,&e);      //TODO
+        state = getMatchingTags(&v.root,&entries,&numberOfEntries,&e);
         if(state == 1){
             print_ERR(ERR_SYSTEM_MSG);
             ret = 1;
@@ -613,7 +701,7 @@ static int cmdShow(int argc,char* argv[],int pbkdf2Iterations){
     }else if(box == SHW_SEARCH){
         CShieldEntry* entries;
         size_t numberOfEntries;
-        state = getMatchingWord(&v.root,&entries,&numberOfEntries,&e);      //TODO
+        state = getMatchingWord(&v.root,&entries,&numberOfEntries,&e);
         if(state == 1){
             print_ERR(ERR_SYSTEM_MSG);
             ret = 1;
@@ -627,7 +715,7 @@ static int cmdShow(int argc,char* argv[],int pbkdf2Iterations){
     }else if(box == SHW_APPS){
         CShieldAppInfo* apps = NULL;
         size_t numberOfApp = 0;
-        state = getCShieldAllAppsInfo(&v.root,&apps,&numberOfApp);      //TODO
+        state = getCShieldAllAppsInfo(&v.root,&apps,&numberOfApp);
         if(state){
             print_ERR(ERR_SYSTEM_MSG);
             ret = 1;
@@ -644,7 +732,7 @@ static int cmdShow(int argc,char* argv[],int pbkdf2Iterations){
         }
     }else if(box == SHW_HISTORY){
         CShieldEntry entry;
-        state = getCShieldPasswordHistory(&v.root,&entry,&e);      //TODO
+        state = getCShieldPasswordHistory(&v.root,&entry,&e);
         if(state == 1){
             print_ERR(ERR_SYSTEM_MSG);
             ret = 1;
@@ -1000,7 +1088,222 @@ static int cmdDecrypt(int argc,char* argv[],int pbkdf2Iterations){
 }
 
 static int cmdEncrypt(int argc,char* argv[],int pbkdf2Iterations){
-    //TODO
+    int state = 0;
+
+    // 1. Paramètres : cshield encrypt <file.json> <vault name> [--erase|-e] [--replace|-r]
+    if(argc < 4 || argc > 6 || argv[2][0] == '\0' || argv[3][0] == '\0'){
+        print_WRN("Wrong parameters, usage : cshield encrypt <file.json> <vault name> [--erase|-e] [--replace|-r]");
+        return 1;
+    }
+    int erase = 0;
+    int replace = 0;
+    for(int i=4;i<argc;i++){
+        if(isOneOfThemEqual(argv[i],2,"--erase","-e")){
+            erase = 1;
+        }else if(isOneOfThemEqual(argv[i],2,"--replace","-r")){
+            replace = 1;
+        }else{
+            print_WRN("Unknown flag '%s', only '--erase' / '-e' and '--replace' / '-r' are known",argv[i]);
+            return 1;
+        }
+    }
+
+    if(!isValidVaultName(argv[3])){
+        print_WRN("Invalid vault name '%s'",argv[3]);
+        return 1;
+    }
+
+    int alreadyExisting = vaultAlreadyCreated(argv[3],NULL);
+    if(alreadyExisting == -1){
+        print_ERR(ERR_SYSTEM_MSG);
+        return 1;
+    }else if(alreadyExisting == 1 && replace == 0){
+        print_WRN("A vault named '%s' already exists",argv[3]);
+        return 1;
+    }else if(alreadyExisting == 1 && replace == 1){
+        print_WRN("The vault '%s' will be overwritten, continue?",argv[3]);
+        bt_printPromptConfirm("Accept",0);
+        state = getValidation(0);
+        if(state == 2){
+            print_WRN("Not a valid response (must answer 'Y' or 'N'), action canceled");
+            return 1;
+        }else if(state == 0){
+            print_INF("Action canceled");
+            return 1;
+        }
+    }else if(alreadyExisting == 0 && replace == 1){
+        print_INF("No vault named '%s', it will be created",argv[3]);
+    }
+
+    char* vaultName = NULL;
+    if(bt_strcpy(&vaultName,argv[3])){
+        LOG_ERROR("Error while copying a string (bt_strcpy)");
+        print_ERR(ERR_SYSTEM_MSG);
+        return 1;
+    }
+
+    // 2. Chemin du vault à créer (dans le dossier des vaults), avant le mdp pour s'arrêter tôt
+    char* vaultPath = NULL;
+    if(getVaultPathFromName(&vaultPath,vaultName)){
+        print_ERR(ERR_SYSTEM_MSG);
+        free(vaultName);
+        return 1;
+    }
+
+    // 3. Chemin du json : argv est en UTF-8, mais sous Windows fopen attend du Windows-1252
+    char* jsonPath = NULL;
+    #ifdef _WIN32
+        state = bt_utf8ToCp1252(&jsonPath,argv[2]);
+    #else
+        state = bt_strcpy(&jsonPath,argv[2]);
+    #endif
+    if(state == 1){
+        LOG_ERROR("Error while copying the json path");
+        print_ERR(ERR_SYSTEM_MSG);
+        free(vaultPath);
+        free(vaultName);
+        return 1;
+    }else if(state == 2){
+        print_WRN("The path '%s' contains unsupported characters",argv[2]);
+        free(vaultPath);
+        free(vaultName);
+        return 1;
+    }
+    if(!isFileOpenable(jsonPath)){
+        print_WRN("Cannot open '%s'",argv[2]);
+        free(jsonPath);
+        free(vaultPath);
+        free(vaultName);
+        return 1;
+    }
+
+    // 4. Le json doit avoir la structure d'un vault
+    JsonValue json = initCsonFromFile(jsonPath);
+    CShieldIntegrityRes res = {0};
+    state = checkIntegrity(&json,&res);
+    if(state == 1){
+        print_ERR(ERR_SYSTEM_MSG);
+    }else if(state == 2){
+        print_WRN("Invalid vault : %s",res.integrityErrorMsg);
+        if(res.appConcerned != NULL){
+            print_INF("App : %s",res.appConcerned);
+        }
+        if(res.idConcerned != NULL){
+            print_INF("ID : %s",res.idConcerned);
+        }
+        if(res.fieldConcerned != NULL){
+            print_INF("Field : %s",res.fieldConcerned);
+        }
+    }
+    freeValue(&json);        // après l'affichage : res pointe dans json
+    if(state){
+        free(jsonPath);
+        free(vaultPath);
+        free(vaultName);
+        return 1;
+    }
+
+    // 5. Mot de passe du nouveau vault (2 fois)
+    char* vaultPWD = NULL;
+    print_INF("Remember or write down your master key, if you lose it, NO RECOVERY IS POSSIBLE");
+    if(askNewPassword(&vaultPWD,vaultName,NULL,"New master password")){
+        free(jsonPath);
+        free(vaultPath);
+        free(vaultName);
+        return 1;
+    }
+
+    // 6. Lecture du json, chiffrement, écriture du vault
+    uint8_t* vault_Encrypted_b = NULL;
+    size_t vault_Encrypted_b_size = 0;
+
+    uint8_t* vault_Decrypted_b = NULL;
+    size_t vault_Decrypted_b_size = 0;
+
+    state = readVault(&vault_Decrypted_b,&vault_Decrypted_b_size,jsonPath);
+    if(state == 1){
+        print_ERR(ERR_SYSTEM_MSG);
+        nukeString(vaultPWD,bt_strlen(vaultPWD));
+        free(vaultPWD);
+        free(jsonPath);
+        free(vaultPath);
+        free(vaultName);
+        return 1;
+    }else if(state == 2){
+        print_ERR("Vault size >= 64 MB");
+        nukeString(vaultPWD,bt_strlen(vaultPWD));
+        free(vaultPWD);
+        free(jsonPath);
+        free(vaultPath);
+        free(vaultName);
+        return 1;
+    }
+
+    state = AES_GCM_Encrypt(&vault_Encrypted_b,&vault_Encrypted_b_size,vault_Decrypted_b,vault_Decrypted_b_size,vaultPWD,pbkdf2Iterations);
+    nukeString(vaultPWD,bt_strlen(vaultPWD));
+    free(vaultPWD);
+    uint8_tToZero(vault_Decrypted_b,vault_Decrypted_b_size);
+    free(vault_Decrypted_b);
+    if(AES_GCM_Encrypt_returnCodeHandler(state)){
+        uint8_tToZero(vault_Encrypted_b,vault_Encrypted_b_size);
+        free(vault_Encrypted_b);
+        free(jsonPath);
+        free(vaultPath);
+        free(vaultName);
+        return 1;
+    }
+
+    state = writeVault(vault_Encrypted_b,vault_Encrypted_b_size,vaultPath);
+    uint8_tToZero(vault_Encrypted_b,vault_Encrypted_b_size);
+    free(vault_Encrypted_b);
+    if(state == 1){
+        print_ERR(ERR_SYSTEM_MSG);
+        free(jsonPath);
+        free(vaultPath);
+        free(vaultName);
+        return 1;
+    }
+    if(alreadyExisting == 1){
+        bt_logVaultAction(ACTION_ENCRYPT_REPLACE,vaultName,argv[2]);
+    }else{
+        bt_logVaultAction(ACTION_ENCRYPT,vaultName,argv[2]);
+    }
+
+    if(erase == 0){
+        print_WRN("Do you want to safe-erase the unencrypted JSON file?");
+        bt_printPromptConfirm("Accept",1);
+        state = getValidation(1);
+        if(state == 1){
+            erase = 1;
+        }else if(state == 2){
+            // Le vault est déjà créé : on ne fait que garder le json
+            print_WRN("Not a valid response (must answer 'Y' or 'N'), the JSON file is kept");
+        }
+    }
+
+    if(erase == 1){
+        state = eraseVault(jsonPath);
+        if(state == 2){
+            print_WRN("The unencrypted JSON file was deleted but could not be overwritten first (%s)",argv[2]);
+        }else if(state){
+            print_WRN("The unencrypted JSON file could not be erased, delete '%s' manually",argv[2]);
+        }else{
+            print_INF("Unencrypted JSON file safe-erased (%s)",argv[2]);
+        }
+    }
+
+    if(alreadyExisting == 1){
+        print_SUC("The vault '%s' has been successfully replaced from '%s'",vaultName,argv[2]);
+    }else{
+        print_SUC("The vault '%s' has been successfully created from '%s'",vaultName,argv[2]);
+    }
+
+
+    free(jsonPath);
+    free(vaultPath);
+    free(vaultName);
+
+    return 0;
 }
 
 static int cmdRemove(int argc,char* argv[],int pbkdf2Iterations){
@@ -2094,7 +2397,7 @@ static int verifyAndCreatingFolder(char** finalPath,char* base,char* nameOfFolde
         free(folder);
         return 1;
     }
-    // Le dossier de l'exe est en Windows-1252 : UTF-8 pour l'affichage et pour conf.json (seul format lu par CSON)
+    // Le dossier de l'exe est en Windows-1252 : UTF-8 pour l'affichage et pour conf.json (seul format lu par yyjson)
     #ifdef _WIN32
         if(bt_cp1252ToUtf8(&folder,folder)){
             LOG_ERROR("Conversion of a path to UTF-8 failed (bt_cp1252ToUtf8)");
@@ -2115,5 +2418,87 @@ static int verifyAndCreatingFolder(char** finalPath,char* base,char* nameOfFolde
 }
 
 static int setUp(void){
-    //TODO
+    char* dir = NULL;
+    if(getCShieldDir(&dir)){
+        LOG_ERROR("Something went wrong during the setup ...");
+        return 1;
+    }
+
+    char* vaultPath = NULL;
+    char* logPath = NULL;
+    if(verifyAndCreatingFolder(&vaultPath,dir,"vaults")){
+        free(dir);
+        return 1;
+    }
+
+    if(verifyAndCreatingFolder(&logPath,dir,"log")){
+        free(dir);
+        free(vaultPath);
+        return 1;
+    }
+
+    if(verifyAndCreatingFolder(NULL,dir,".config")){
+        free(dir);
+        free(vaultPath);
+        free(logPath);
+        return 1;
+    }
+    free(dir);
+
+    char conf_json[] = "{\"version\":" VERSION_CSHIELD_STR ",\"default_vault\":\"\",\"vaults_dir_path\":\"\",\"log_action\":false,\"log_action_path\":\"\",\"pbkdf2_iterations\":600000,\"fancy\":true,\"generator\":{\"length\":20,\"uppercase\":true,\"lowercase\":true,\"digits\":true,\"symbols\":true}}";   // tableau, taille calculée par le compilateur
+    JsonValue conf_v = initCson(conf_json);
+    if(conf_v.type == JSON_ERROR){
+        LOG_ERROR("Something went wrong during the initialisation of a JsonValue");
+        free(vaultPath);
+        free(logPath);
+        return 1;
+    }
+
+    if(bt_strcat(&logPath,"/action.log")){
+        LOG_ERROR("Something went wrong during the concatenation of a string (log action)");
+        freeValue(&conf_v);
+        free(vaultPath);
+        free(logPath);
+        return 1;
+    }
+
+    // Les chaînes "" d'origine sont libérées puis remplacées : conf_v devient propriétaire
+    // de vaultPath et logPath, ils seront libérés par freeValue(&conf_v)
+    JsonObject* conf_obj = conf_v.value.object;
+    char** vaultDirStr = &conf_obj->listeOfPair[getIndexFromObjectWithKey(conf_obj,"vaults_dir_path")].value.value.string;
+    char** logActionStr = &conf_obj->listeOfPair[getIndexFromObjectWithKey(conf_obj,"log_action_path")].value.value.string;
+    free(*vaultDirStr);
+    *vaultDirStr = vaultPath;
+    free(*logActionStr);
+    *logActionStr = logPath;
+
+    char* path_confJson = NULL;
+    if(getConfPath(&path_confJson)){
+        LOG_ERROR("Something went wrong while creating the path of the config");
+        freeValue(&conf_v);
+        return 1;
+    }
+    FILE* conf_f = fopen(path_confJson,"wx");
+    if(conf_f == NULL){
+        LOG_ERROR("Impossible to create conf.json (fopen)");
+        free(path_confJson);
+        freeValue(&conf_v);
+        return 1;
+    }
+    if(fprintfValue(conf_f,conf_v)){
+        LOG_ERROR("Something went wrong while writing inside conf.json");
+        fclose(conf_f);
+        free(path_confJson);
+        freeValue(&conf_v);
+        return 1;
+    }
+    #ifdef _WIN32
+        bt_cp1252ToUtf8(&path_confJson,path_confJson);  // le fichier est déjà ouvert : seulement pour l'affichage
+    #endif
+    print_SUC("JSON config (%s) successfully created",path_confJson);
+
+    fclose(conf_f);
+    free(path_confJson);
+    freeValue(&conf_v);
+    return 0;
 }

@@ -3,7 +3,7 @@
 //   application   dlt --app <app> sans --id (toutes ses entrées)
 //   outils        gen (générateur sans vault), log (journal des actions et des erreurs)
 // Les opérations qui demandent le mot de passe maître (PBKDF2) passent par cs_runWork : la fenêtre ne gèle pas.
-// Les vérifications elles-mêmes sont dans gui_session.c, testées par tests/gui_session_test.c.
+// Les vérifications elles-mêmes sont dans gui_session.c, testées par tests/test.c.
 
 #include <stdlib.h>
 #include <string.h>

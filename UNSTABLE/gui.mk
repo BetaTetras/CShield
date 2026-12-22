@@ -2,7 +2,7 @@
 # Depuis UNSTABLE :
 #   make -f gui.mk              compile le GUI : cshield-gui (Linux) ou cshield-gui.exe (Windows, terminal MSYS2 UCRT64)
 #   make -f gui.mk run-gui      compile puis lance le GUI
-#   make -f gui.mk test-gui     tests de la couche de session (src/GUI/gui_session.c) + relecture par la CLI
+#   make -f gui.mk test         tous les tests (tests/test.c), pareil que « make test »
 #   make -f gui.mk dist         Windows : dossier dist/CShield prêt pour l'installateur (voir packaging/windows/README.md)
 #   make -f gui.mk clean-gui    supprime ce que ce fichier a créé
 # Dépendances : Linux  -> libgtk-4-dev libadwaita-1-dev (Debian/Ubuntu)
@@ -74,13 +74,10 @@ $(BUILD)/gui:
 run-gui: $(GUI)
 	./$(GUI)
 
-test-gui:
-	bash tests/gui_session_test.sh
-
 dist: $(GUI) $(CLI)
 	bash packaging/windows/dist.sh
 
 clean-gui:
 	rm -rf $(BUILD)/gui $(GUI) dist
 
-.PHONY: gui run-gui test-gui dist clean-gui
+.PHONY: gui run-gui dist clean-gui

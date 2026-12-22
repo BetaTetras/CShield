@@ -8,7 +8,7 @@
 // Couche entre le GUI et le cœur de CShield : ouvrir, sauvegarder et fermer un vault, sans rien afficher ni rien demander
 // au clavier. C'est l'équivalent de openVault / parseVault / saveVault / closeVault de cli.c, mais pour un vault qui reste
 // ouvert pendant toute la session (le GUI ne redemande pas le mot de passe maître à chaque action).
-// Aucune fonction ici n'utilise GTK : ce fichier se teste seul (tests/gui_session_test.c).
+// Aucune fonction ici n'utilise GTK : ce fichier se teste seul (tests/test.c).
 
 typedef enum{
     CS_OK = 0,

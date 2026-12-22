@@ -12,6 +12,8 @@
 #include "bt_api.h"
 #include "bt_log.h"
 #include "bt_utils.h"
+#include "yyjson.h"             // YYJSON_VERSION_STRING
+#include <openssl/opensslv.h>   // OPENSSL_VERSION_STR
 
 /* ---------- Outils ---------- */
 
@@ -355,7 +357,7 @@ static void onEntrySave(EntryDialog* d){
         goto end;
     }
 
-    JsonValue* root = cs_sessionRoot(G.session);      //TODO
+    JsonValue* root = cs_sessionRoot(G.session);
     int state = 0;
     gboolean changed = FALSE;
     char* noTags[1] = {NULL};       // tags.items doit être non NULL pour vider les tags
@@ -1386,8 +1388,16 @@ void cs_dialogPreferences(void){
    libadwaita n'offre pas de titres pour ses liens : les sections sont ajoutées sous le texte de présentation.
    Si la page n'a pas la forme attendue (autre version de libadwaita), on garde ses liens ordinaires. */
 
-#define ABOUT_COMMENTS "An open source password manager written entirely in C, from its AES-256-GCM encryption to its JSON parser.\n\n" \
+#define ABOUT_COMMENTS "An open source password manager written in C, with OpenSSL for the encryption and yyjson for the JSON.\n\n" \
                        "Made by a French computer science student."
+
+// Étiquette à côté du numéro de version : son nom, sa couleur (style.css) et l'explication affichée au survol
+#define EDITION_NAME  "STABLE"
+#define EDITION_CLASS "cs-edition-stable"
+#define EDITION_WHY   "Why STABLE?\n\n" \
+                      "This version protects your vaults with OpenSSL and reads them with yyjson: " \
+                      "two well-known libraries, used and checked by many people.\n\n" \
+                      "It passes the same tests as UNSTABLE, and both can open the same vaults."
 
 typedef struct{
     const char* heading;
@@ -1398,8 +1408,8 @@ typedef struct{
 
 static const AboutLink aboutLinks[] = {
     {"Source Code","CShield","Core, command line and interface","https://github.com/BetaTetras/CShield"},
-    {"Encryption","AES-256-GCM","Written from scratch in C, no crypto library","https://github.com/BetaTetras/AES-256-GCM"},
-    {"JSON","CSON","A JSON parser in C, without string.h","https://github.com/BetaTetras/CSON"},
+    {"Encryption","OpenSSL","Version " OPENSSL_VERSION_STR,"https://github.com/openssl/openssl"},
+    {"JSON","yyjson","Version " YYJSON_VERSION_STRING,"https://github.com/ibireme/yyjson"},
 };
 
 static void onAboutLinkActivated(AdwActionRow* row,gpointer data){
@@ -1433,6 +1443,50 @@ static GtkWidget* findLabel(GtkWidget* root,const char* text){
         }
     }
     return NULL;
+}
+
+static GtkWidget* findWithClass(GtkWidget* root,const char* cssClass){
+    for(GtkWidget* child = gtk_widget_get_first_child(root);child != NULL;child = gtk_widget_get_next_sibling(child)){
+        if(gtk_widget_has_css_class(child,cssClass)){
+            return child;
+        }
+        GtkWidget* found = findWithClass(child,cssClass);
+        if(found != NULL){
+            return found;
+        }
+    }
+    return NULL;
+}
+
+// Met l'étiquette STABLE / UNSTABLE à droite du numéro de version. libadwaita ne le prévoit pas : le bouton de version est
+// déplacé dans une ligne avec l'étiquette. S'il est introuvable (autre version de libadwaita), rien ne change.
+static void addEditionTag(AdwDialog* about){
+    GtkWidget* content = adw_dialog_get_child(about);
+    GtkWidget* version = NULL;
+    if(content != NULL){
+        version = findWithClass(content,"app-version");
+    }
+    GtkWidget* box = NULL;
+    if(version != NULL){
+        box = gtk_widget_get_parent(version);
+    }
+    if(box == NULL || !GTK_IS_BOX(box)){
+        return;
+    }
+    GtkWidget* line = gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+    gtk_widget_set_halign(line,GTK_ALIGN_CENTER);
+    gtk_box_insert_child_after(GTK_BOX(box),line,version);
+
+    g_object_ref(version);      // gtk_box_remove le libérerait
+    gtk_box_remove(GTK_BOX(box),version);
+    gtk_box_append(GTK_BOX(line),version);
+    g_object_unref(version);
+
+    GtkWidget* tag = gtk_label_new(EDITION_NAME);
+    gtk_widget_add_css_class(tag,"cs-edition");
+    gtk_widget_add_css_class(tag,EDITION_CLASS);
+    gtk_widget_set_tooltip_text(tag,EDITION_WHY);
+    gtk_box_append(GTK_BOX(line),tag);
 }
 
 // Ajoute les sections sous le texte de la page Details ; FALSE si la page n'a pas la forme attendue
@@ -1484,6 +1538,7 @@ void cs_dialogAbout(void){
     adw_about_dialog_set_application_name(ADW_ABOUT_DIALOG(about),"CShield");
     adw_about_dialog_set_application_icon(ADW_ABOUT_DIALOG(about),"me.tetras.CShield");
     adw_about_dialog_set_version(ADW_ABOUT_DIALOG(about),VERSION_CSHIELD_STR);
+    addEditionTag(about);
     adw_about_dialog_set_developer_name(ADW_ABOUT_DIALOG(about),"BetaTetras");
     adw_about_dialog_set_comments(ADW_ABOUT_DIALOG(about),ABOUT_COMMENTS);
     if(!addAboutLinkSections(about)){

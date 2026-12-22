@@ -58,7 +58,34 @@ int getConfPath(char** dest){
 }
 
 int getGenParam(GenParameter* p){
-    //TODO
+    const JsonValue* generator = getConfValue(NULL,"generator",JSON_OBJECT);
+    if(generator == NULL){
+        return 1;
+    }
+
+    long long int length = 0;
+    if(getConfInteger(generator,"length",&length)){
+        return 1;
+    }
+    if(length < INT_MIN || length > INT_MAX){       // ne tient pas dans un int : il serait tronqué
+        LOG_ERROR("conf.json altered ('length' value does not fit in an integer)");
+        return 1;
+    }
+
+    int uppercase = getConfBool(generator,"uppercase");
+    int lowercase = getConfBool(generator,"lowercase");
+    int digits = getConfBool(generator,"digits");
+    int symbols = getConfBool(generator,"symbols");
+    if(uppercase == -1 || lowercase == -1 || digits == -1 || symbols == -1){
+        return 1;
+    }
+
+    p->length = (int)length;
+    p->uppercase = uppercase;
+    p->lowercase = lowercase;
+    p->digits = digits;
+    p->symbols = symbols;
+    return 0;
 }
 
 int getErrorLogPath(char** dest){
@@ -92,7 +119,22 @@ int getActionLoggerPath(char** dest){
 }
 
 int getConf(JsonValue* destConf){
-    //TODO
+    int state;
+    char* confPath = NULL;
+
+    state = getConfPath(&confPath);
+    if(state == 1){
+        return 1;
+    }
+
+    *destConf = initCsonFromFile(confPath);
+    free(confPath);
+    if(destConf->type == JSON_ERROR){
+        LOG_ERROR("Impossible to read conf.json (initCsonFromFile)");
+        return 1;
+    }
+
+    return 0;
 }
 
 // conf.json lu une seule fois par exécution pour les lectures (getDefaultVault, getVaultsPath, ...).
@@ -101,43 +143,150 @@ static JsonValue loadedConf;
 static int isConfLoaded = 0;
 
 static void forgetLoadedConf(void){
-    //TODO
+    if(isConfLoaded){
+        freeValue(&loadedConf);
+        isConfLoaded = 0;
+    }
 }
 
 // Copie de surface : dest pointe sur la conf en mémoire, l'appelant ne doit PAS faire freeValue dessus
 static int getLoadedConf(JsonValue* dest){
-    //TODO
+    if(!isConfLoaded){
+        if(getConf(&loadedConf)){
+            return 1;
+        }
+        static int isAtexitSet = 0;
+        if(!isAtexitSet){
+            atexit(forgetLoadedConf);
+            isAtexitSet = 1;
+        }
+        isConfLoaded = 1;
+    }
+    *dest = loadedConf;
+    return 0;
 }
 
 int isConfReadable(void){
-    //TODO
+    JsonValue conf;
+    return getLoadedConf(&conf);
 }
 
 // Lecture d'une clé de conf.json. parent : un objet de la conf (comme "generator"), ou NULL pour la racine.
 // Renvoie la valeur si elle existe et a le type attendu, NULL sinon (raison écrite dans error.log).
 // Pointe dans la conf en mémoire : ne pas la libérer ni la modifier.
 static const JsonValue* getConfValue(const JsonValue* parent,char* key,JsonType type){
-    //TODO
+    JsonValue root;
+    if(parent == NULL){
+        if(getLoadedConf(&root)){
+            LOG_ERROR("Impossible to read conf.json");
+            return NULL;
+        }
+        parent = &root;
+    }
+    if(parent->type != JSON_OBJECT){
+        LOG_ERROR("conf.json altered (an object was expected)");
+        return NULL;
+    }
+    char reason[128];
+    size_t index = getIndexFromObjectWithKey(parent->value.object,key);
+    if(index == (size_t)-1){
+        snprintf(reason,sizeof(reason),"conf.json altered (no '%s' key)",key);
+        LOG_ERROR(reason);
+        return NULL;
+    }
+    const JsonValue* value = &parent->value.object->listeOfPair[index].value;
+    if(value->type != type){
+        snprintf(reason,sizeof(reason),"conf.json altered ('%s' has not the expected type)",key);
+        LOG_ERROR(reason);
+        return NULL;
+    }
+    return value;
 }
 
 // Booléen de la clé key : 1 ou 0, -1 si absent ou pas un booléen (raison dans error.log)
 static int getConfBool(const JsonValue* parent,char* key){
-    //TODO
+    const JsonValue* value = getConfValue(parent,key,JSON_BOOL);
+    if(value == NULL){
+        return -1;
+    }
+    return value->value.integer != 0;
 }
 
 // Entier de la clé key dans *dest : 0 si OK, 1 si absent ou pas un entier (raison dans error.log)
 static int getConfInteger(const JsonValue* parent,char* key,long long int* dest){
-    //TODO
+    const JsonValue* value = getConfValue(parent,key,JSON_NUMBER);
+    if(value == NULL){
+        return 1;
+    }
+    *dest = value->value.integer;
+    return 0;
 }
 
 // Chaîne de la clé key (de la racine), décodée ("C:\\x" dans le JSON -> C:\x) dans une nouvelle chaîne *dest à libérer.
 // 0 si OK, 1 sinon (raison dans error.log)
 static int getConfString(char* key,char** dest){
-    //TODO
+    if(dest == NULL){
+        LOG_ERROR("Corrupted pointer (dest == NULL)");
+        return 1;
+    }
+    const JsonValue* value = getConfValue(NULL,key,JSON_STRING);
+    if(value == NULL){
+        return 1;
+    }
+    char* decoded = NULL;
+    if(unescapeString(&decoded,value->value.string)){
+        LOG_ERROR("Decoding of a string failed (unescapeString)");
+        free(decoded);
+        return 1;
+    }
+    *dest = decoded;
+    return 0;
 }
 
 int setDefaultVault(char* newDefaultVault){
-    //TODO
+    JsonValue conf;
+    if(getConf(&conf)){
+        return 1;
+    }
+
+    size_t indexDefaultVault = getIndexFromObjectWithKey(conf.value.object,"default_vault");
+    if(indexDefaultVault == (size_t)-1){
+        LOG_ERROR("conf.json altered (no 'default_vault' key)");
+        freeValue(&conf);
+        return 1;
+    }
+
+    if(conf.value.object->listeOfPair[indexDefaultVault].value.type != JSON_STRING){
+        LOG_ERROR("conf.json altered ('default_vault' is not a string)");
+        freeValue(&conf);
+        return 1;
+    }
+
+    JsonPair newDefaultVault_pair;
+    JsonValue newDefaultVault_v;
+    if(newJsonString(&newDefaultVault_v,newDefaultVault)){
+        LOG_ERROR("Something when wrong while initializing a new JsonString (newJsonString)");
+        freeValue(&conf);
+        return 1;
+    }
+    newDefaultVault_pair.key = "default_vault";
+    newDefaultVault_pair.value = newDefaultVault_v;
+
+    if(modifyObject(conf.value.object,newDefaultVault_pair,indexDefaultVault)){
+        LOG_ERROR("Something when wrong while modifing an Json object (modifyObject)");
+        freeValue(&conf);
+        freeValue(&newDefaultVault_v);
+        return 1;
+    }
+    freeValue(&newDefaultVault_v);   // modifyObject en a fait une copie
+
+    if(writeConf(&conf)){
+        freeValue(&conf);
+        return 1;
+    }
+
+    freeValue(&conf);
+    return 0;
 }
 
 // En dessous, la dérivation de clé devient trop rapide à attaquer par force brute (600 000 par défaut, recommandation OWASP)
@@ -379,12 +528,144 @@ int fillUpConfFromARGV(CShieldConf* conf,char* argv[],int argc){
 }
 
 int writeConf(const JsonValue* newConf){
-    //TODO
+    if(newConf == NULL){
+        LOG_ERROR("One of the pointers was null or size was zero (newConf == NULL)");
+        return 1;
+    }
+
+    char* confPath = NULL;
+    if(getConfPath(&confPath)){
+        LOG_ERROR("Something when wrong while fetching the path of the conf (getConfPath)");
+        return 1;
+    }
+    char* confPathTmp = NULL;
+    if(bt_strcpy(&confPathTmp,confPath) || bt_strcat(&confPathTmp,".tmp")){
+        LOG_ERROR("Something when wrong while copying a string (bt_strcat(&pathTmp,'.tmp'))");
+        free(confPathTmp);
+        free(confPath);
+        return 1;
+    }
+
+    FILE* f = fopen(confPathTmp,"wb");
+    if(f == NULL){
+        LOG_ERROR(strerror(errno));
+        free(confPathTmp);
+        free(confPath);
+        return 1;
+    }
+
+    if(fprintfValue(f,*newConf)){
+        LOG_ERROR("Something when wrong while writing inside the temporary conf file (fprintfValue(f,*newConf))");
+        fclose(f);
+        remove(confPathTmp);
+        free(confPathTmp);
+        free(confPath);
+        return 1;
+    }
+
+    if(fclose(f) != 0){
+        LOG_ERROR("Something when wrong while closing the file (fclose(f))");
+        remove(confPathTmp);
+        free(confPathTmp);
+        free(confPath);
+        return 1;
+    }
+
+    #ifdef _WIN32
+        if(!MoveFileExA(confPathTmp, confPath, MOVEFILE_REPLACE_EXISTING)){
+            char error[64];
+            sprintf(error,"MoveFileExA failed (code = %lu)",(long unsigned)GetLastError());
+            LOG_ERROR(error);
+            remove(confPathTmp);
+            free(confPathTmp);
+            free(confPath);
+            return 1;
+        }
+    #else
+        if(rename(confPathTmp,confPath)){
+            LOG_ERROR(strerror(errno));
+            remove(confPathTmp);
+            free(confPathTmp);
+            free(confPath);
+            return 1;
+        }
+    #endif
+
+    free(confPathTmp);
+    free(confPath);
+    forgetLoadedConf();     // la conf a changé sur le disque : la prochaine lecture la recharge
+    return 0;
 }
 
 // Réécrit conf.json avec toutes les valeurs de newConf (chaînes non NULL) : 0 si OK, 1 sinon (raison dans error.log)
 int setUpNewConf(CShieldConf newConf){
-    //TODO
+
+    JsonValue conf,gen;
+    JsonValue version_v,default_vault_v,vaults_dir_path_v,log_action_v,log_action_path_v,pbkdf2_iterations_v,fancy_v;
+    JsonValue length_v,uppercase_v,lowercase_v,digits_v,symbols_v;
+
+    // Tout part de JSON_NULL (freeValue ne fait rien dessus) : un seul bt_multiFreeValue à la fin, où que l'erreur arrive
+    JsonValue* allValues[] = {&conf,&gen,&version_v,&default_vault_v,&vaults_dir_path_v,&log_action_v,&log_action_path_v,
+                              &pbkdf2_iterations_v,&fancy_v,&length_v,&uppercase_v,&lowercase_v,&digits_v,&symbols_v};
+    for(size_t i=0;i<sizeof(allValues)/sizeof(allValues[0]);i++){
+        newJsonNull(allValues[i]);
+    }
+
+    int ret = 0;
+    if(newJsonObject(&conf) || newJsonObject(&gen)){
+        LOG_ERROR("Something happened while initializing a new Json Object (conf or gen)");
+        ret = 1;
+    }else if(newJsonDecimal(&version_v,VERSION_CSHIELD) ||
+             newJsonString(&default_vault_v,newConf.default_vault) ||
+             newJsonString(&vaults_dir_path_v,newConf.vaults_dir_path) ||
+             newJsonBool(&log_action_v,newConf.log_action) ||
+             newJsonString(&log_action_path_v,newConf.log_action_path) ||
+             newJsonNumber(&pbkdf2_iterations_v,newConf.pbkdf2_iterations) ||
+             newJsonBool(&fancy_v,newConf.fancy)){
+        LOG_ERROR("Something happened while initializing the values of the conf");
+        ret = 1;
+    }else if(newJsonNumber(&length_v,newConf.gen.length) ||
+             newJsonBool(&uppercase_v,newConf.gen.uppercase) ||
+             newJsonBool(&lowercase_v,newConf.gen.lowercase) ||
+             newJsonBool(&digits_v,newConf.gen.digits) ||
+             newJsonBool(&symbols_v,newConf.gen.symbols)){
+        LOG_ERROR("Something happened while initializing the values of the generator");
+        ret = 1;
+    }
+
+    if(pbkdf2_iterations_v.value.integer < PBKDF2_MIN_ITERATIONS){
+        pbkdf2_iterations_v.value.integer = 600000;
+    }
+
+    // addToObject ajoute une COPIE : les valeurs d'origine sont libérées à la fin dans tous les cas
+    char reason[128];
+    char* tabOfKeyGen[] = {"length","uppercase","lowercase","digits","symbols"};
+    JsonValue* tabOfGen[] = {&length_v,&uppercase_v,&lowercase_v,&digits_v,&symbols_v};
+    for(size_t i=0;i<5 && ret == 0;i++){
+        if(addToObject(gen.value.object,tabOfKeyGen[i],*tabOfGen[i],i)){
+            snprintf(reason,sizeof(reason),"Something happened while adding the key '%s' to the object generator",tabOfKeyGen[i]);
+            LOG_ERROR(reason);
+            ret = 1;
+        }
+    }
+
+    char* tabOfValueKey[] = {"version","default_vault","vaults_dir_path","log_action","log_action_path","pbkdf2_iterations","fancy","generator"};
+    JsonValue* tabOfValue[] = {&version_v,&default_vault_v,&vaults_dir_path_v,&log_action_v,&log_action_path_v,&pbkdf2_iterations_v,&fancy_v,&gen};
+    for(size_t i=0;i<8 && ret == 0;i++){
+        if(addToObject(conf.value.object,tabOfValueKey[i],*tabOfValue[i],i)){
+            snprintf(reason,sizeof(reason),"Something happened while adding the key '%s' to the object conf",tabOfValueKey[i]);
+            LOG_ERROR(reason);
+            ret = 1;
+        }
+    }
+
+    if(ret == 0 && writeConf(&conf)){      // writeConf écrit lui-même la raison dans error.log
+        ret = 1;
+    }
+
+    bt_multiFreeValue(14,&conf,&gen,&version_v,&default_vault_v,&vaults_dir_path_v,&log_action_v,&log_action_path_v,
+                      &pbkdf2_iterations_v,&fancy_v,&length_v,&uppercase_v,&lowercase_v,&digits_v,&symbols_v);
+    return ret;
 }
 
 // path en UTF-8. Pas de LOG_ERROR : un chemin invalide est une erreur de l'utilisateur, à l'appelant de l'afficher

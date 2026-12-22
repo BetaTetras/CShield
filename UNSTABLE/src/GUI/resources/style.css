@@ -39,6 +39,11 @@
 
 .cs-danger { color: @error_color; }
 
+/* Étiquette STABLE / UNSTABLE à côté de la version, dans About (même forme que le numéro de version) */
+.cs-edition { padding: 3px 14px; margin-top: 3px; border-radius: 999px; font-weight: 700; }
+.cs-edition-stable { color: @success_color; background-color: alpha(@success_color, 0.15); }
+.cs-edition-unstable { color: @error_color; background-color: alpha(@error_color, 0.15); }
+
 .cs-badge {
     padding: 2px 9px;
     border-radius: 999px;

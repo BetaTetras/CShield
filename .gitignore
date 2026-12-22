@@ -2,12 +2,19 @@
 # Objets et exécutables produits par make (le Makefile recrée build/ tout seul).
 # Pour versionner volontairement un exécutable de release : git add -f <fichier>
 /UNSTABLE/build/
+/STABLE/build/
 *.o
 *.obj
 *.exe
 # Exécutable Linux (sans extension) produit par make
 /UNSTABLE/cshield
+/UNSTABLE/cshield-gui
 /UNSTABLE/dist/
+/UNSTABLE/tests/test
+/STABLE/cshield
+/STABLE/cshield-gui
+/STABLE/dist/
+/STABLE/tests/test
 
 # ── Données utilisateur : ne jamais commiter ─────────────────
 # Coffres chiffrés de mots de passe (extension actuelle et ancienne)
@@ -18,12 +25,17 @@
 !/UNSTABLE/vaults/.gitkeep
 /UNSTABLE/log/*
 !/UNSTABLE/log/.gitkeep
+/STABLE/vaults/*
+!/STABLE/vaults/.gitkeep
+/STABLE/log/*
+!/STABLE/log/.gitkeep
 *.log
 # Configuration propre à chaque machine (une par version, créée par le setup)
 .config/
 
 # ── Notes et essais perso ────────────────────────────────────
 /UNSTABLE/.dev/
+/STABLE/.dev/
 # Patchs de récapitulatif (le contenu est déjà dans l'historique git)
 *.patch
 

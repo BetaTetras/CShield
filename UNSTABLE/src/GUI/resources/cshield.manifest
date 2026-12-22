@@ -6,7 +6,7 @@
        cet agrandissement : texte minuscule sur les écrans mis à l'échelle.
      - Pas de activeCodePage UTF-8 : le cœur de CShield travaille en Windows-1252 pour les chemins (comme la CLI). -->
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity type="win32" name="me.tetras.CShield" version="0.3.0.0" processorArchitecture="amd64"/>
+  <assemblyIdentity type="win32" name="me.tetras.CShield" version="0.4.0.0" processorArchitecture="amd64"/>
   <description>CShield password manager</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>

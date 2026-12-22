@@ -509,12 +509,15 @@ CsStatus cs_vaultCreate(const char* name,const char* password,int pbkdf2Iteratio
     }
 
     CsStatus status = CS_OK;
-    state = initNewBlankVault(nameCopy);
+    state = getVaultPathFromName(&path,name);
+    if(state == 0){
+        state = initNewBlankVault(nameCopy);
+    }
     if(state == 2){
         status = CS_ERR_INVALID_NAME;
     }else if(state == 3){
         status = CS_ERR_EXISTS;
-    }else if(state != 0 || getVaultPathFromName(&path,name)){
+    }else if(state != 0){
         status = CS_ERR_SYSTEM;
     }else if(AES_GCM_Encrypt_File(path,pwdCopy,pbkdf2Iterations) != AES_OK){
         LOG_ERROR("Encryption of the new vault failed (AES_GCM_Encrypt_File)");

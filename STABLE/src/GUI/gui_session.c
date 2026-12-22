@@ -83,12 +83,106 @@ static int createFolder(char** finalPath,const char* base,const char* name){
 
 // Remplace la chaîne de la clé key (une chaîne vide au départ) par value, qui appartient ensuite à conf.
 static int setConfString(JsonObject* conf,char* key,char* value){
-    //TODO
+    size_t index = getIndexFromObjectWithKey(conf,key);
+    if(index == (size_t)-1 || conf->listeOfPair[index].value.type != JSON_STRING){
+        return 1;
+    }
+    free(conf->listeOfPair[index].value.value.string);
+    conf->listeOfPair[index].value.value.string = value;
+    return 0;
 }
 
 // Fonction pour set up conf.json s'il n'est pas déjà présent
 int cs_setupIfNeeded(void){
-    //TODO
+    // 1. On récupère le path de la conf
+    char* confPath = NULL;
+    if(getConfPath(&confPath)){
+        LOG_ERROR("Impossible to get the path of conf.json");
+        return 1;
+    }
+    // On vérifie qu'il existe bien -> s'il existe, alors on ne fait rien
+    if(isFileOpenable(confPath)){
+        free(confPath);
+        return 0;
+    }
+
+    // 2. On récupère le dossier de l'exe (sans l'exe)
+    char* dir = NULL;
+    if(getCShieldDir(&dir)){
+        LOG_ERROR("Impossible to get the folder of CShield");
+        free(confPath);
+        return 1;
+    }
+    // 3. On crée tous les folders (vaults, log et conf)
+    char* vaultsPath = NULL;
+    char* logPath = NULL;
+    if(createFolder(&vaultsPath,dir,"vaults") || createFolder(&logPath,dir,"log") || createFolder(NULL,dir,".config")){
+        free(dir);
+        free(vaultsPath);
+        free(logPath);
+        free(confPath);
+        return 1;
+    }
+    free(dir);
+    if(bt_strcat(&logPath,"/action.log")){
+        LOG_ERROR("Something went wrong during the concatenation of a string (log action)");
+        free(vaultsPath);
+        free(logPath);
+        free(confPath);
+        return 1;
+    }
+
+    // 4. On set up une conf
+    // Même conf.json que setUp de cli.c
+    char confJson[] = "{\"version\":" VERSION_CSHIELD_STR ",\"default_vault\":\"\",\"vaults_dir_path\":\"\",\"log_action\":false,\"log_action_path\":\"\",\"pbkdf2_iterations\":600000,\"fancy\":true,\"generator\":{\"length\":20,\"uppercase\":true,\"lowercase\":true,\"digits\":true,\"symbols\":true}}";
+    JsonValue conf = initCson(confJson);
+    if(conf.type != JSON_OBJECT){
+        LOG_ERROR("Something went wrong during the initialisation of a JsonValue");
+        if(conf.type != JSON_ERROR){
+            freeValue(&conf);
+        }
+        free(vaultsPath);
+        free(logPath);
+        free(confPath);
+        return 1;
+    }
+    // On ajoute "vaults_dir_path" dans la conf avec le path qu'on a créé
+    if(setConfString(conf.value.object,"vaults_dir_path",vaultsPath)){
+        free(vaultsPath);
+        free(logPath);
+        freeValue(&conf);
+        free(confPath);
+        return 1;
+    }
+    // On ajoute "log_action_path" dans la conf avec le path qu'on a créé
+    if(setConfString(conf.value.object,"log_action_path",logPath)){
+        // PAS DE FREE DE vaultsPath -> il appartient à conf maintenant
+        free(logPath);
+        freeValue(&conf);
+        free(confPath);
+        return 1;
+    }
+
+    // 5. On crée le fichier JSON de conf
+    FILE* f = fopen(confPath,"wx");     // jamais par-dessus un conf.json existant
+    if(f == NULL){
+        LOG_ERROR("Impossible to create conf.json (fopen)");
+        freeValue(&conf);
+        free(confPath);
+        return 1;
+    }
+    // On met le JSON dans le fichier
+    int state = fprintfValue(f,conf);
+    if(fclose(f) != 0 || state != 0){
+        LOG_ERROR("Something went wrong while writing inside conf.json");
+        remove(confPath);
+        freeValue(&conf);
+        free(confPath);
+        return 1;
+    }
+    freeValue(&conf);
+    free(confPath);
+    return 0;
 }
 
 /* ---------- Session ---------- */
@@ -111,11 +205,115 @@ static CsStatus decryptStatus(int aesCode){
 }
 
 CsStatus cs_sessionOpen(const char* vault,const char* password,CsSession** out){
-    //TODO
+    // 1. On vérifie l'integritée des pointeur
+    if(vault == NULL || password == NULL || out == NULL){
+        LOG_ERROR("Corrupted pointer (vault, password or out == NULL)");
+        return CS_ERR_SYSTEM;
+    }
+    // Si le mdp entrée est vide -> On return le code erreur CS_ERR_EMPTY_PASSWORD
+    *out = NULL;
+    if(password[0] == '\0'){
+        return CS_ERR_EMPTY_PASSWORD;
+    }
+
+    // On vérifie si le vault existe
+    //      -1 = Erreur sys
+    //       0 = Le vault n'existe pas 
+    int state = vaultAlreadyCreated(vault,NULL);
+    if(state == -1){
+        return CS_ERR_SYSTEM;
+    }else if(state == 0){
+        return CS_ERR_NOT_FOUND;
+    }
+
+    // 2. On crée la structure de session
+    CsSession* s = calloc(1,sizeof(CsSession));
+    if(s == NULL){
+        LOG_ERROR("Memory allocation failed (calloc)");
+        return CS_ERR_SYSTEM;
+    }
+    // On remplis la structure 
+    newJsonNull(&s->root);          // On set a NULL le root du vault déchifrée
+    s->vault = duplicate(vault);    // On copy le nom du vault
+    s->pwd = duplicate(password);   // On copy le mdp du vault
+    // Si il y'a une erreur dans la copy des valeur alors erreur Sys
+    if(s->vault == NULL || s->pwd == NULL || getVaultPathFromName(&s->path,vault)){
+        LOG_ERROR("Something went wrong while preparing the session");
+        cs_sessionClose(s);
+        return CS_ERR_SYSTEM;
+    }
+
+    // 3. On lit le vault
+    state = readVault(&s->disk,&s->diskSize,s->path);
+    if(state != 0){
+        cs_sessionClose(s);
+        if(state == 2){
+            return CS_ERR_TOO_BIG;
+        }
+        return CS_ERR_SYSTEM;
+    }
+
+    // 4. On décrypte le vault
+    uint8_t* decrypted = NULL;
+    size_t decryptedSize = 0;
+    CsStatus status = decryptStatus(AES_GCM_Decrypt(&decrypted,&decryptedSize,s->disk,s->diskSize,s->pwd));
+    if(status != CS_OK){
+        if(status == CS_ERR_BAD_PASSWORD){
+            bt_logAction(ACTION_WRONG_PWD,vault,1);
+        }
+        cs_sessionClose(s);
+        return status;
+    }
+
+    // 5. On mes les json décryptée dans root 
+    // AES_GCM_Decrypt ajoute un '\0' (decryptedSize + 1 octets). initCson ne garde aucun pointeur dans le texte.
+    s->root = initCson((char*)decrypted);
+    uint8_tToZero(decrypted,decryptedSize + 1);
+    free(decrypted);
+    // Si il y'a une erreur on retourne CS_ERR_TAMPERED
+    if(s->root.type == JSON_ERROR){
+        newJsonNull(&s->root);      // message constant : rien à libérer
+        cs_sessionClose(s);
+        return CS_ERR_TAMPERED;
+    }
+
+    // On vérifie si la version du vault correspond a la version de CShield (Si Version vault > Version CShield alors CS_ERR_VERSION)
+    state = isSupportedVersion(&s->root);
+    if(state != 0){
+        cs_sessionClose(s);
+        if(state == API_NEWER_VAULT){
+            return CS_ERR_VERSION;
+        }
+        return CS_ERR_TAMPERED;
+    }
+
+    // 6. On vérifie l'integritée du fichier décryptée 
+    CShieldIntegrityRes res = {0};
+    state = checkIntegrity(&s->root,&res);
+    if(state != 0){
+        if(state == 2){
+            if(res.integrityErrorMsg != NULL){
+                LOG_ERROR(res.integrityErrorMsg);
+            }else{
+                LOG_ERROR("Vault altered (checkIntegrity)");
+            }
+        }
+        cs_sessionClose(s);
+        if(state == 2){
+            return CS_ERR_TAMPERED;
+        }
+        return CS_ERR_SYSTEM;
+    }
+
+    *out = s;
+    return CS_OK;
 }
 
 JsonValue* cs_sessionRoot(CsSession* s){
-    //TODO
+    if(s == NULL){
+        return NULL;
+    }
+    return &s->root;
 }
 
 const char* cs_sessionVault(const CsSession* s){
@@ -165,7 +363,43 @@ static CsStatus checkDiskUnchanged(const CsSession* s){
 }
 
 CsStatus cs_sessionSave(CsSession* s,int pbkdf2Iterations){
-    //TODO
+    if(s == NULL){
+        LOG_ERROR("Corrupted pointer (s == NULL)");
+        return CS_ERR_SYSTEM;
+    }
+    CsStatus status = checkDiskUnchanged(s);
+    if(status != CS_OK){
+        return status;
+    }
+    if(setVaultVersion(&s->root)){
+        return CS_ERR_SYSTEM;
+    }
+
+    char* json = NULL;
+    if(sprintfValue(&json,s->root)){
+        LOG_ERROR("An error occurred while converting a JsonValue to a string");
+        return CS_ERR_SYSTEM;
+    }
+    size_t jsonSize = bt_strlen(json);
+    uint8_t* encrypted = NULL;
+    size_t encryptedSize = 0;
+    int state = AES_GCM_Encrypt(&encrypted,&encryptedSize,(uint8_t*)json,jsonSize,s->pwd,pbkdf2Iterations);
+    nukeString(json,jsonSize);
+    free(json);
+    if(state != AES_OK){
+        LOG_ERROR("Encryption of the vault failed (AES_GCM_Encrypt)");
+        free(encrypted);
+        return CS_ERR_SYSTEM;
+    }
+
+    if(writeVault(encrypted,encryptedSize,s->path)){
+        free(encrypted);
+        return CS_ERR_SYSTEM;
+    }
+    free(s->disk);
+    s->disk = encrypted;
+    s->diskSize = encryptedSize;
+    return CS_OK;
 }
 
 CsStatus cs_sessionChangePassword(CsSession* s,const char* newPassword,int pbkdf2Iterations){
@@ -195,11 +429,33 @@ CsStatus cs_sessionChangePassword(CsSession* s,const char* newPassword,int pbkdf
 }
 
 CsStatus cs_sessionSnapshot(CsSession* s){
-    //TODO
+    if(s == NULL){
+        LOG_ERROR("Corrupted pointer (s == NULL)");
+        return CS_ERR_SYSTEM;
+    }
+    cs_sessionDropSnapshot(s);
+    if(sprintfValue(&s->snapshot,s->root)){
+        LOG_ERROR("An error occurred while converting a JsonValue to a string (snapshot)");
+        s->snapshot = NULL;
+        return CS_ERR_SYSTEM;
+    }
+    return CS_OK;
 }
 
 CsStatus cs_sessionRollback(CsSession* s){
-    //TODO
+    if(s == NULL || s->snapshot == NULL){
+        LOG_ERROR("No snapshot to restore");
+        return CS_ERR_SYSTEM;
+    }
+    JsonValue restored = initCson(s->snapshot);
+    cs_sessionDropSnapshot(s);
+    if(restored.type == JSON_ERROR){
+        LOG_ERROR("Impossible to restore the snapshot (initCson)");
+        return CS_ERR_SYSTEM;
+    }
+    freeValue(&s->root);
+    s->root = restored;
+    return CS_OK;
 }
 
 void cs_sessionDropSnapshot(CsSession* s){
@@ -210,7 +466,16 @@ void cs_sessionDropSnapshot(CsSession* s){
 }
 
 void cs_sessionClose(CsSession* s){
-    //TODO
+    if(s == NULL){
+        return;
+    }
+    wipeAndFree(s->pwd);
+    cs_sessionDropSnapshot(s);
+    freeValue(&s->root);         // freeValue efface les chaînes avant de les libérer
+    free(s->disk);
+    free(s->vault);
+    free(s->path);
+    free(s);
 }
 
 /* ---------- Création ---------- */
@@ -244,12 +509,15 @@ CsStatus cs_vaultCreate(const char* name,const char* password,int pbkdf2Iteratio
     }
 
     CsStatus status = CS_OK;
-    state = initNewBlankVault(nameCopy);
+    state = getVaultPathFromName(&path,name);   // le chemin d'abord
+    if(state == 0){
+        state = initNewBlankVault(nameCopy);
+    }
     if(state == 2){
         status = CS_ERR_INVALID_NAME;
     }else if(state == 3){
         status = CS_ERR_EXISTS;
-    }else if(state != 0 || getVaultPathFromName(&path,name)){
+    }else if(state != 0){
         status = CS_ERR_SYSTEM;
     }else if(AES_GCM_Encrypt_File(path,pwdCopy,pbkdf2Iterations) != AES_OK){
         LOG_ERROR("Encryption of the new vault failed (AES_GCM_Encrypt_File)");
@@ -464,7 +732,107 @@ static CsStatus diskPath(char** dest,const char* path){
 
 CsStatus cs_vaultImport(const char* jsonPath,const char* vault,const char* password,int replace,int pbkdf2Iterations,
                         int* replaced,CsJsonProblem* problem){
-    //TODO
+    if(replaced != NULL){
+        *replaced = 0;
+    }
+    if(jsonPath == NULL || jsonPath[0] == '\0'){
+        return CS_ERR_BAD_PATH;
+    }
+    if(vault == NULL || !isValidVaultName(vault)){
+        return CS_ERR_INVALID_NAME;
+    }
+    int alreadyExisting = vaultAlreadyCreated(vault,NULL);
+    if(alreadyExisting == -1){
+        return CS_ERR_SYSTEM;
+    }else if(alreadyExisting == 1 && !replace){
+        return CS_ERR_EXISTS;
+    }
+    if(password == NULL || password[0] == '\0'){
+        return CS_ERR_EMPTY_PASSWORD;
+    }
+
+    char* vaultPath = NULL;
+    if(getVaultPathFromName(&vaultPath,vault)){
+        return CS_ERR_SYSTEM;
+    }
+    char* jsonOnDisk = NULL;
+    CsStatus status = diskPath(&jsonOnDisk,jsonPath);
+    if(status != CS_OK){
+        free(vaultPath);
+        return status;
+    }
+    if(!isFileOpenable(jsonOnDisk)){
+        free(jsonOnDisk);
+        free(vaultPath);
+        return CS_ERR_BAD_PATH;
+    }
+
+    // Le JSON doit avoir la structure d'un vault
+    JsonValue json = initCsonFromFile(jsonOnDisk);
+    CShieldIntegrityRes res = {0};
+    int state = checkIntegrity(&json,&res);
+    if(state == 2 && problem != NULL){      // res pointe dans json : copier avant freeValue
+        problem->message = duplicateOrNull(res.integrityErrorMsg);
+        problem->app = duplicateOrNull(res.appConcerned);
+        problem->id = duplicateOrNull(res.idConcerned);
+        problem->field = duplicateOrNull(res.fieldConcerned);
+    }
+    freeValue(&json);
+    if(state){
+        free(jsonOnDisk);
+        free(vaultPath);
+        if(state == 2){
+            return CS_ERR_INVALID_JSON;
+        }
+        return CS_ERR_SYSTEM;
+    }
+
+    // Lecture du JSON, chiffrement, écriture du vault
+    uint8_t* plain = NULL;
+    size_t plainSize = 0;
+    state = readVault(&plain,&plainSize,jsonOnDisk);
+    free(jsonOnDisk);
+    if(state != 0){
+        free(vaultPath);
+        if(state == 2){
+            return CS_ERR_TOO_BIG;
+        }
+        return CS_ERR_SYSTEM;
+    }
+    uint8_t* encrypted = NULL;
+    size_t encryptedSize = 0;
+    char* pwd = duplicate(password);         // AES_GCM_Encrypt prend un char* : copie, effacée juste après
+    if(pwd == NULL){
+        state = AES_ERR_MEMOIRE;
+    }else{
+        state = AES_GCM_Encrypt(&encrypted,&encryptedSize,plain,plainSize,pwd,pbkdf2Iterations);
+    }
+    wipeAndFree(pwd);
+    uint8_tToZero(plain,plainSize);
+    free(plain);
+    if(state != AES_OK){
+        char reason[64];
+        snprintf(reason,sizeof reason,"Encryption of the imported vault failed (AES_GCM_Encrypt returned %d)",state);
+        LOG_ERROR(reason);
+        free(encrypted);
+        free(vaultPath);
+        return CS_ERR_SYSTEM;
+    }
+    state = writeVault(encrypted,encryptedSize,vaultPath);
+    free(encrypted);
+    free(vaultPath);
+    if(state){
+        return CS_ERR_SYSTEM;
+    }
+    if(alreadyExisting == 1){
+        bt_logVaultAction(ACTION_ENCRYPT_REPLACE,vault,jsonPath);
+    }else{
+        bt_logVaultAction(ACTION_ENCRYPT,vault,jsonPath);
+    }
+    if(replaced != NULL){
+        *replaced = alreadyExisting == 1;
+    }
+    return CS_OK;
 }
 
 int cs_eraseJsonFile(const char* jsonPath){

@@ -50,7 +50,7 @@ int bt_printInfo(void){
     }
 
     printf("\n");
-    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  First CLI build");printf("\n");
+    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Release of the STABLE GUI & CLI");printf("\n");
     printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
     const char* defaultVaultText = "(none)";
     if(conf.default_vault[0] != '\0'){
@@ -84,7 +84,7 @@ int bt_printInfo(void){
 
 int bt_printVersion(void){
     printf("\n");
-    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  First CLI build");printf("\n");
+    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Release of the STABLE GUI & CLI");printf("\n");
     printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
     printf_RGB(148,163,184,"  %-15s%-10s%s","Component","Version","Source");printf("\n");
     printf_RGB(96,165,250,"  %-15s%-10.1f","CShield",VERSION_CSHIELD);printf_RGB(148,163,184,"https://github.com/BetaTetras/CShield");printf("\n");

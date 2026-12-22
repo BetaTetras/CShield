@@ -11,7 +11,8 @@
 
 CsGui G;
 
-#define APP_ID "me.tetras.CShield"
+#define APP_ID "me.tetras.CShield.Unstable"    // propre à chaque version : STABLE et UNSTABLE peuvent être ouvertes en même temps
+#define APP_ICON "me.tetras.CShield"
 
 /* ---------- Petits outils ---------- */
 
@@ -578,7 +579,7 @@ static GtkWidget* buildVaultsPage(void){
     gtk_widget_set_margin_start(box,24);
     gtk_widget_set_margin_end(box,24);
 
-    GtkWidget* logo = gtk_image_new_from_icon_name(APP_ID);
+    GtkWidget* logo = gtk_image_new_from_icon_name(APP_ICON);
     gtk_image_set_pixel_size(GTK_IMAGE(logo),104);
     GtkGesture* logoClicks = gtk_gesture_click_new();       // easter egg : trois clics rapides
     g_signal_connect(logoClicks,"pressed",G_CALLBACK(onLogoPressed),NULL);
@@ -1013,7 +1014,7 @@ static void onActivate(GApplication* application,gpointer data){
     setupStyle();
     cs_applyTextSize();
     addActions();
-    gtk_window_set_default_icon_name(APP_ID);
+    gtk_window_set_default_icon_name(APP_ICON);
 
     G.window = GTK_WINDOW(adw_application_window_new(GTK_APPLICATION(application)));
     gtk_window_set_title(G.window,"CShield");
@@ -1100,6 +1101,8 @@ int main(int argc,char* argv[]){
         GApplicationFlags flags = G_APPLICATION_DEFAULT_FLAGS;  // une seule fenêtre : un 2e lancement la remet devant
     #endif
     G.app = adw_application_new(APP_ID,flags);
+    // Style et icônes : sans ça, GTK les chercherait dans un dossier tiré de APP_ID
+    g_application_set_resource_base_path(G_APPLICATION(G.app),"/me/tetras/CShield");
     g_signal_connect(G.app,"activate",G_CALLBACK(onActivate),NULL);
     g_signal_connect(G.app,"shutdown",G_CALLBACK(onShutdown),NULL);
     int status = g_application_run(G_APPLICATION(G.app),argc,argv);

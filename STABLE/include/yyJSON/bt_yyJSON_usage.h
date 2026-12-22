@@ -17,7 +17,7 @@ typedef enum {
     JSON_NULL,          // null           (rien à lire)
     JSON_BOOL,          // true / false   -> value.integer (1 ou 0)
     JSON_NUMBER,        // entier         -> value.integer (long long)
-    JSON_STRING,        // "texte"        -> value.string  (gardé tel quel, échappements compris)
+    JSON_STRING,        // "texte"        -> value.string  (texte normal, déjà décodé)
     JSON_ARRAY,         // [ ... ]        -> value.array
     JSON_OBJECT,        // { ... }        -> value.object
     JSON_DECIMAL,       // décimal        -> value.decimal (double)
@@ -69,12 +69,11 @@ typedef struct JsonObject{
 //////////////////////////////////////////// lecture ////////////////////////////////////////////
 
 // Lit et valide le fichier JSON `path`. Renvoie la valeur racine (à libérer avec freeValue),
-// ou un JSON_ERROR dont value.string explique la cause (un message détaillé est aussi écrit sur stderr).
+// ou un JSON_ERROR dont value.string explique la cause.
 JsonValue initCsonFromFile(char* path);
 
 // Pareil, mais depuis un texte JSON déjà en mémoire (par exemple un coffre déchiffré).
-// Attention : `json` est MODIFIÉ (les espaces hors des strings sont retirés), il doit donc être modifiable :
-// un tableau ou un bloc alloué, pas un texte écrit entre guillemets (initCson("{...}") plante).
+// `json` n'est pas modifié. Clés en double et \u0000 refusés.
 // initCson ne libère pas `json` et ne l'efface pas : c'est à l'appelant de le faire (stringToZero puis free).
 JsonValue initCson(char* json);
 
@@ -86,7 +85,7 @@ JsonValue initJsonValue(JsonType type);
 
 int newJsonObject(JsonValue* dest);                    // objet vide {}
 int newJsonArray(JsonValue* dest);                     // tableau vide []
-int newJsonString(JsonValue* dest, char* str);         // copie de str, échappée au format JSON (" devient \") : relire avec unescapeString
+int newJsonString(JsonValue* dest, char* str);         // copie de str (texte normal : yyjson échappe à l'écriture)
 int newJsonNull(JsonValue* dest);
 int newJsonBool(JsonValue* dest, int _bool);           // 0 ou 1 uniquement
 int newJsonNumber(JsonValue* dest, long long int _int);
@@ -94,7 +93,7 @@ int newJsonDecimal(JsonValue* dest, double _dec);      // NaN et infini refusés
 
 //////////////////////////////////////////// modification ////////////////////////////////////////////
 // Les valeurs données sont COPIÉES : l'appelant garde (et libère) les siennes.
-// Les clés données à addToObject / modifyObject sont échappées comme dans newJsonString.
+// Les clés sont gardées en texte normal, comme les chaînes de newJsonString.
 
 int addToObject(JsonObject* obj, char* key, JsonValue value, size_t index);  // insère à index (0..nbOfElement), clé déjà présente refusée
 int addToArray(JsonArray* ary, JsonValue value, size_t index);               // insère à index (0..nbOfElement)
@@ -104,7 +103,7 @@ int modifyObject(JsonObject* obj, JsonPair paire, size_t index);             // 
 
 //////////////////////////////////////////// accès ////////////////////////////////////////////
 
-// Index de la clé `key` (texte normal, échappé comme dans addToObject), ou (size_t)-1 si elle n'existe pas.
+// Index de la clé `key` (texte normal), ou (size_t)-1 si elle n'existe pas.
 size_t getIndexFromObjectWithKey(JsonObject* obj, char* key);
 
 // Index de la première valeur du tableau égale à `target` (même type et même contenu), ou (size_t)-1 si aucune.
@@ -118,14 +117,13 @@ JsonValue getParent(JsonValue child);
 
 // Clé de `child` dans son objet parent, ou NULL s'il n'en a pas (racine, parent tableau, ou valeur pas encore ajoutée).
 // Comme getParent, seulement pour les objets et les tableaux : pour une string, un nombre... c'est toujours NULL.
-// Clé stockée (forme JSON, à décoder avec unescapeString) : ne pas la modifier ni la libérer.
+// Clé stockée (texte normal) : ne pas la modifier ni la libérer.
 // Elle n'est plus valable une fois `child` supprimé ou remplacé.
 char* getKey(JsonValue child);
 
-// Décode une string stockée (forme JSON : \" \\ \n \u0041...) vers le texte réel, par exemple un mot de passe.
+// Copie une string stockée (déjà décodée par yyjson), par exemple un mot de passe.
 // *dest doit valoir NULL : il reçoit une nouvelle chaîne, à effacer avec stringToZero puis libérer avec free.
-// Les \uXXXX sont décodés en UTF-8 (é, €, et les emojis écrits en paire \ud83d\ude00).
-// Renvoie 1 si src est NULL ou mal formée, si elle contient \u0000, ou une moitié de paire seule (\uD800..\uDFFF).
+// Renvoie 1 si dest ou src est NULL, si *dest n'est pas NULL, ou mémoire pleine.
 int unescapeString(char** dest, char* src);
 
 //////////////////////////////////////////// écriture ////////////////////////////////////////////

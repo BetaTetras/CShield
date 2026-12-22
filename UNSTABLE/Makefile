@@ -1,5 +1,5 @@
 # Makefile CShield (UNSTABLE) : CLI avec CSON + AES-256-GCM
-# Utilisation : make | make run | make clean
+# Utilisation : make | make run | make test | make clean
 
 CC      = gcc
 CFLAGS  = -std=c11 -Iinclude/CSON -Iinclude/AES-256-GCM -Iinclude/common
@@ -70,7 +70,12 @@ $(BUILD):
 run: $(CLI)
 	./$(CLI)
 
+# Tous les tests de CShield (CLI et couche de session du GUI). MAKEFLAGS vidé : les tests lancent leur propre make.
+test:
+	$(CC) -o tests/test$(EXE) tests/test.c
+	MAKEFLAGS= ./tests/test$(EXE)
+
 clean:
 	rm -rf $(BUILD) $(CLI)
 
-.PHONY: all run clean
+.PHONY: all run test clean

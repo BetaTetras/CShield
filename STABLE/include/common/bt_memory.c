@@ -15,7 +15,12 @@ void bt_multiFree(size_t numberToFree,...){
 }
 
 void bt_multiFreeValue(size_t numberToFree,...){
-    //TODO
+    va_list liste;
+    va_start(liste, numberToFree);
+    for(size_t i=0;i<numberToFree;i++){
+        freeValue(&*va_arg(liste,JsonValue*));
+    }
+    va_end(liste);
 }
 
 void bt_deepFree(size_t numberToFree,void** p){

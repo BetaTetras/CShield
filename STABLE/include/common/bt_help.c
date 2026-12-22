@@ -10,6 +10,8 @@
 
 #include "../OpenSSL/bt_OpenSSL_usage.h"
 #include "../yyJSON/bt_yyJSON_usage.h"
+#include "../yyJSON/yyjson.h"  // YYJSON_VERSION_STRING
+#include <openssl/crypto.h>  // OpenSSL_version
 
 // Ligne de séparation de --info, --version et des aides
 #define HELP_RULE  bt_sym("────────────────────────────────────────────────────────────────────","--------------------------------------------------------------------")
@@ -50,7 +52,7 @@ int bt_printInfo(void){
     }
 
     printf("\n");
-    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  First CLI build");printf("\n");
+    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Release of the STABLE GUI & CLI");printf("\n");
     printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
     const char* defaultVaultText = "(none)";
     if(conf.default_vault[0] != '\0'){
@@ -83,7 +85,15 @@ int bt_printInfo(void){
 }
 
 int bt_printVersion(void){
-    //TODO
+    printf("\n");
+    printf_RGB_BG(15,23,42,96,165,250," CShield v%.1f ",VERSION_CSHIELD);printf_RGB(148,163,184,"  Release of the STABLE GUI & CLI");printf("\n");
+    printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
+    printf_RGB(148,163,184,"  %-15s%-10s%s","Component","Version","Source");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-10.1f","CShield",VERSION_CSHIELD);printf_RGB(148,163,184,"https://github.com/BetaTetras/CShield");printf("\n");
+    printf_RGB(74,222,128,"  %-15s%-10s","yyJSON",YYJSON_VERSION_STRING);printf_RGB(148,163,184,"https://github.com/ibireme/yyjson");printf("\n");
+    printf_RGB(248,113,113,"  %-15s%-10s","OpenSSL",OpenSSL_version(OPENSSL_VERSION_STRING));printf_RGB(148,163,184,"https://github.com/openssl/openssl");printf("\n");
+    printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
+    return 0;
 }
 
 // ── Aides par commande ──────────────────────────────────────────────

@@ -1,5 +1,5 @@
 // Ressources Windows de cshield-gui.exe (GUI) : icône, manifeste, informations de version (onglet "Détails" des propriétés).
-// Compilé par gui.mk avec windres.
+// Compilé par gui.mk avec windres. À chaque nouvelle version : changer les 4 numéros ici, et celui de cshield.manifest.
 
 #include <winver.h>
 
@@ -10,8 +10,8 @@
 1 24 "cshield.manifest"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION     0,3,0,0
-PRODUCTVERSION  0,3,0,0
+FILEVERSION     0,4,0,0
+PRODUCTVERSION  0,4,0,0
 FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
 FILEFLAGS       0
 FILEOS          VOS_NT_WINDOWS32
@@ -24,12 +24,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "BetaTetras"
             VALUE "FileDescription",  "CShield password manager"
-            VALUE "FileVersion",      "0.3"
+            VALUE "FileVersion",      "0.4"
             VALUE "InternalName",     "CShield"
             VALUE "LegalCopyright",   "Copyright (c) 2026 BetaTetras, MIT License"
             VALUE "OriginalFilename", "cshield-gui.exe"
             VALUE "ProductName",      "CShield"
-            VALUE "ProductVersion",   "0.3"
+            VALUE "ProductVersion",   "0.4"
         END
     END
     BLOCK "VarFileInfo"

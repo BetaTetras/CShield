@@ -1,13 +1,24 @@
 # 🛡️ | CShield
 ![Badge Langage](https://img.shields.io/badge/Langage%20:-C-blue?style=plastic)
 ![Badge Licence](https://img.shields.io/badge/Licence%20:-MIT-darkblue?style=plastic)
-![Badge Version](https://img.shields.io/badge/Version%20:-v0.3-lime?style=plastic)
+![Badge Version](https://img.shields.io/badge/Version%20:-v0.4-lime?style=plastic)
 ![Badge OS](https://img.shields.io/badge/OS%20:-LINUX%20%7C%20WINDOWS-blue?style=plastic)
 ![Badge État](https://img.shields.io/badge/État%20%3A-Beta-orange?style=plastic)
 
 [English](README.md) | *Français*
 
-**CShield** est un gestionnaire de mots de passe en ligne de commande écrit en C : tes mots de passe sont rangés dans des coffres chiffrés sur ta propre machine, sans cloud, sans compte et sans dépendance.
+**CShield** est un gestionnaire de mots de passe écrit en C, avec une application de bureau et une ligne de commande : tes mots de passe sont rangés dans des coffres chiffrés sur ta propre machine, sans cloud et sans compte.
+
+## 🔀 | STABLE ou UNSTABLE ?
+CShield existe en deux versions. Elles font la même chose, passent les mêmes tests et ouvrent les mêmes coffres : seules les bibliothèques changent.
+
+|                    | **STABLE** 🟢                                          | **UNSTABLE** 🔴                                                             |
+|--------------------|--------------------------------------------------------|-----------------------------------------------------------------------------|
+| **Chiffrement**    | [OpenSSL](https://github.com/openssl/openssl)          | [AES-256-GCM](https://github.com/BetaTetras/AES-256-GCM), écrit de zéro     |
+| **JSON**           | [yyjson](https://github.com/ibireme/yyjson)            | [CSON](https://github.com/BetaTetras/CSON), écrit de zéro                   |
+| **Pour qui ?**     | Tout le monde : c'est la version conseillée            | Les curieux : tout le cœur est fait maison, sans dépendance                 |
+
+**UNSTABLE** ne veut pas dire que tu vas perdre tes données : son chiffrement et son JSON ont seulement été utilisés et vérifiés par beaucoup moins de monde qu'OpenSSL et yyjson.
 
 ## 📋 | Fonctionnalités de CShield
 
@@ -20,6 +31,13 @@
 | **Effacement sûr** d'un coffre avec `remove` : le fichier est réécrit, puis supprimé | `v0.1`  |
 | **Export / import** : `decrypt` écrit un coffre en JSON, `encrypt` crée un coffre depuis un fichier JSON (`-e` efface le JSON, `-r` remplace un coffre existant) | `v0.1` |
 | **Coffres compatibles** : un coffre créé par une version plus ancienne s'ouvre ; un coffre créé par une version plus récente est refusé avec un message clair | `v0.2` |
+| **Deux versions compatibles** : un coffre fait par STABLE s'ouvre dans UNSTABLE, et inversement | `v0.4` |
+| [🖥️] *Application de bureau*                                                     |             |
+| **Application** GTK 4 + libadwaita : applications, identifiants et détails en trois colonnes, thème clair, sombre ou celui du système | `v0.3` |
+| **Tout ce que fait la CLI** : coffres, entrées, recherche, générateur, journaux et configuration | `v0.3` |
+| **Verrouillage automatique** après un temps d'inactivité (5 min par défaut)      | `v0.3`      |
+| **Copie d'un mot de passe**, puis presse-papier vidé tout seul (20 s par défaut) | `v0.3`      |
+| **Aucun travail écrasé** : si la CLI modifie un coffre ouvert dans l'application, l'application refuse de l'écraser | `v0.3` |
 | [📝] *Entrées*                                                                   |             |
 | **Entrées par application et identifiant** (login, mail...), avec des **tags** et une **note** | `v0.1` |
 | **Ajouter / modifier / supprimer** avec `crt`, `mdf`, `dlt` : mot de passe, note, tags, renommer une application ou un identifiant, supprimer une entrée ou une application entière | `v0.1` |
@@ -39,39 +57,92 @@
 | **Réponses par défaut** : Entrée seule donne la lettre en majuscule de `[Y/n]` / `[y/N]` | `v0.2` |
 | **Accents** dans les noms de coffres, les entrées et les mots de passe           | `v0.1`      |
 | **Portable** : configuration, coffres et journaux sont à côté de l'exécutable    | `v0.1`      |
-| **Aucune dépendance** : C11 et le système seulement, avec [CSON](https://github.com/BetaTetras/CSON) (JSON) et [AES-256-GCM](https://github.com/BetaTetras/AES-256-GCM) (chiffrement) en sous-modules | `v0.1` |
-| **Linux et Windows**, avec 86 tests automatiques sur les deux (`tests/run.sh`)   | `v0.1`      |
+| **CLI UNSTABLE sans dépendance** : C11 et le système seulement, avec [CSON](https://github.com/BetaTetras/CSON) (JSON) et [AES-256-GCM](https://github.com/BetaTetras/AES-256-GCM) (chiffrement) en sous-modules | `v0.1` |
+| **Linux et Windows**, sur les deux versions                                      | `v0.1`      |
+| **167 tests automatiques** (`tests/test.c`), les mêmes pour STABLE et UNSTABLE   | `v0.4`      |
+| **Installateur Windows** (`v0.3`) et **archive Linux** avec `install.sh` (`v0.4`), sans droits administrateur | `v0.4` |
 | **Compilation optimisée et durcie** (`-O3`, LTO, protection de la pile, `_FORTIFY_SOURCE`, PIE et RELRO sous Linux), aucun avertissement avec les options strictes | `v0.2` |
 
-## ⚙️ | Compilation et déploiement
+## 📦 | Installation
+Les fichiers à télécharger sont dans les [Releases](https://github.com/BetaTetras/CShield/releases). STABLE et UNSTABLE peuvent être installées en même temps, chacune avec ses coffres.
+
+### Windows (10 / 11, 64 bits) :
+Lance `CShield-STABLE-0.4-WINDOWS.exe` et suis les étapes. L'installateur n'est pas signé : si Windows affiche *« Windows a protégé votre ordinateur »*, clique sur **Informations complémentaires**, puis **Exécuter quand même**.
+
+### Linux :
+Il faut GTK 4 et libadwaita 1.5 ou plus : Debian 13, Ubuntu 24.04 ou plus récent.
+```sh
+tar xf CShield-STABLE-0.4-LINUX.tar.gz
+cd CShield-STABLE-0.4-linux
+./install.sh
+```
+CShield s'ajoute au menu des applications, et la commande `cshield` au terminal (`cshield-unstable` pour UNSTABLE).
+
+### Mettre à jour ou désinstaller :
+| **Système** | **Mettre à jour**                       | **Désinstaller**              | **Où sont les coffres**                              |
+|-------------|-----------------------------------------|-------------------------------|------------------------------------------------------|
+| *Windows*   | Lancer le nouvel installateur           | Paramètres > Applications     | `%LOCALAPPDATA%\Programs\CShield STABLE\vaults`     |
+| *Linux*     | `./install.sh` de la nouvelle archive   | `./install.sh --remove`       | `~/.local/opt/CShield-STABLE/vaults`                 |
+
+Dans les deux cas, **tes coffres ne sont jamais supprimés**.
+
+## ⚙️ | Compilation
 ### Prérequis :
-- *Linux* - `git`, `gcc` et `make`
-- *Windows* - [MSYS2](https://www.msys2.org/) : dans le terminal **MSYS2 UCRT64**, installer les outils avec
+- *Linux* (Debian / Ubuntu)
+  ```sh
+  sudo apt install git gcc make
+  sudo apt install libssl-dev                                                          # STABLE
+  sudo apt install pkg-config libgtk-4-dev libadwaita-1-dev libglib2.0-dev-bin         # l'application
+  ```
+- *Windows* - [MSYS2](https://www.msys2.org/) : dans le terminal **MSYS2 UCRT64**
   ```sh
   pacman -S git make mingw-w64-ucrt-x86_64-gcc
+  pacman -S mingw-w64-ucrt-x86_64-openssl                                              # STABLE
+  pacman -S mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-gtk4 mingw-w64-ucrt-x86_64-libadwaita   # l'application
   ```
 
 ### Compilation :
 ```sh
 git clone --recursive https://github.com/BetaTetras/CShield.git
-cd CShield/UNSTABLE
-make            # compile cshield (cshield.exe sous Windows) dans UNSTABLE/
-make clean      # supprime tout ce qui a été compilé
+cd CShield/STABLE            # ou CShield/UNSTABLE
+make                         # la CLI : cshield (cshield.exe sous Windows)
+make -f gui.mk               # l'application : cshield-gui (cshield-gui.exe sous Windows)
+make clean                   # supprime ce que make a compilé
+make -f gui.mk clean-gui     # supprime ce que gui.mk a créé
 ```
 
-Déjà cloné sans `--recursive` ? Si `include/CSON` ou `include/AES-256-GCM` est vide :
+Déjà cloné sans `--recursive` ? Si `UNSTABLE/include/CSON` ou `UNSTABLE/include/AES-256-GCM` est vide :
 ```sh
 git submodule update --init
 ```
 
 ### Tests :
 ```sh
-bash tests/run.sh          # depuis UNSTABLE/, sous Linux (avec AddressSanitizer) ou sous Windows (Git Bash / MSYS2)
-FAST=1 bash tests/run.sh   # Linux, sans AddressSanitizer
+make test       # sous Linux (avec AddressSanitizer) ou sous Windows (MSYS2 UCRT64)
 ```
-Les tests compilent CShield dans un dossier temporaire et y lancent les vraies commandes : rien n'est écrit dans `UNSTABLE/`.
+Les tests compilent CShield dans un dossier temporaire et y lancent les vraies commandes : seul leur programme, `tests/test`, est créé dans le projet. Un test propre à l'autre système affiche `(skip)`.
+
+### Créer les fichiers à publier :
+```sh
+make -f gui.mk dist              # Windows : dist/CShield-STABLE-0.4-setup.exe
+bash packaging/linux/dist.sh     # Linux : dist/CShield-STABLE-0.4-linux.tar.gz
+```
+Tout est expliqué dans [packaging/windows/README.md](STABLE/packaging/windows/README.md).
 
 ## 🧩 | Utilisation
+### L'application :
+Au premier lancement, crée un coffre et choisis son mot de passe maître. Le reste se fait à la souris, ou avec les raccourcis :
+
+| **Raccourci**      | **Ce qu'il fait**              |
+|--------------------|--------------------------------|
+| `Ctrl+N`           | Nouvelle entrée                |
+| `Ctrl+F`           | Rechercher                     |
+| `Ctrl+Shift+C`     | Copier le mot de passe         |
+| `Ctrl+L`           | Verrouiller le coffre          |
+| `Ctrl+,`           | Préférences                    |
+| `Ctrl+Q`           | Quitter                        |
+
+### La ligne de commande :
 ```sh
 cshield init perso                              # crée un coffre (demande un mot de passe maître)
 cshield config --default_vault perso            # l'utilise quand --vault n'est pas donné
@@ -101,7 +172,7 @@ cshield gen --length 32                         # génère un mot de passe
 | `--info`, `--version`, `--help`   | Affiche la configuration, la version, l'aide                  |
 
 ### Les fichiers :
-La première commande crée tout à côté de l'exécutable :
+Le premier lancement crée tout à côté de l'exécutable. L'application et la CLI utilisent les mêmes fichiers :
 
 | **Chemin**              | **Contenu**                                                            |
 |-------------------------|------------------------------------------------------------------------|
@@ -126,17 +197,21 @@ Exemple : `cshield config --length 32 --symbols false`
 
 ## ⚠️ | Bon à savoir
 - **Un mot de passe maître perdu ne se récupère pas** : le coffre est alors perdu.
+- **Garde une copie de tes coffres** : il suffit de copier les fichiers `.cshield`.
 - **`decrypt` écrit tes mots de passe en clair** dans un fichier JSON : supprime-le une fois fini, ou rechiffre-le avec `encrypt ... -e`.
-- **Le mot de passe maître est demandé à chaque commande** : il n'y a pas de session.
-- **Pas de copie dans le presse-papier** : un mot de passe s'affiche avec `--show`.
+- **CLI** : le mot de passe maître est demandé à chaque commande, et un mot de passe s'affiche avec `--show` (pas de copie dans le presse-papier). L'application, elle, garde le coffre ouvert et sait copier.
 - **Windows** : les noms de coffres sont limités aux caractères de la page de code Windows (Windows-1252).
 - **Les émojis** ne sont pas pris en charge.
 - **En dessous d'environ 45 colonnes**, les tableaux sont plus larges que le terminal.
-- **Mémoire** : tout le coffre est déchiffré en mémoire pendant qu'une commande s'exécute.
+- **Mémoire** : tout le coffre est déchiffré en mémoire pendant qu'une commande s'exécute, ou tant qu'il est ouvert dans l'application.
 
 ## 💡 | Remarques
-**CShield** est un projet fait pour apprendre et progresser en C (pointeurs, mémoire, chiffrement, outils en ligne de commande), dans le cadre de mes études d'informatique. Il n'a pas été audité : ne l'utilise pas pour protéger de vrais mots de passe sensibles.
+**CShield** est un projet fait pour apprendre et progresser en C (pointeurs, mémoire, chiffrement, ligne de commande, interface graphique), dans le cadre de mes études d'informatique. Aucune des deux versions n'a été auditée par des experts : prends STABLE pour un usage normal, et garde toujours une copie de tes coffres.
+
+Un bug ? Ouvre une [issue](https://github.com/BetaTetras/CShield/issues) avec `log/error.log`. Il ne contient aucun mot de passe, mais il peut montrer des noms de coffres et des chemins : relis-le avant de l'envoyer.
 
 ## 📜 | Licence
 
 Ce projet est open source, sous licence **MIT** ([LICENSE](LICENSE)) – Tu peux utiliser, modifier et partager CShield librement, y compris dans d'autres projets, à condition de garder la mention de copyright et le texte de la licence (crédit à BetaTetras). CShield est fourni sans garantie.
+
+STABLE utilise [OpenSSL](https://github.com/openssl/openssl) (Apache 2.0) et [yyjson](https://github.com/ibireme/yyjson) (MIT), et l'application [GTK](https://gtk.org) et [libadwaita](https://gnome.pages.gitlab.gnome.org/libadwaita/) (LGPL). L'installateur Windows contient les licences de tout ce qu'il installe, dans le dossier `licenses`.

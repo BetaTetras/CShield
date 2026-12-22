@@ -95,9 +95,14 @@ int vaultAlreadyCreated(const char* selectedName,const char* path){
         }
         char *parsedName = NULL;
         state = parseVaultName(&parsedName,e->d_name);
-        if(state){
+        if(state == 1){
             free(parsedName);
             continue;
+        }else if(state == 2){
+            LOG_ERROR("Memory allocation failed (parseVaultName)");
+            free(parsedName);
+            closedir(d);
+            return -1;          // on ne sait pas si le vault existe
         }
         #ifdef _WIN32
             // Nom lu sur le disque en Windows-1252, selectedName est en UTF-8
@@ -142,7 +147,7 @@ int parseVaultName(char** dest, const char* src){
     int state = 0;
     state = bt_strcpybxy(dest, src, 0, (size_t)dot - 1);
     if(state){
-        return 1;
+        return 2;
     }
 
     return 0;

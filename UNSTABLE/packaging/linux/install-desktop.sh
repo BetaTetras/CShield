@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Pour ceux qui compilent eux-mêmes (sinon : install.sh, dans l'archive créée par dist.sh).
 # Ajoute CShield au menu des applications (GNOME, KDE...) pour l'utilisateur courant, sans droits root.
 # Le GUI reste où il a été compilé : CShield garde ses données (vaults, log, .config) à côté de l'exécutable,
 # ce dossier doit donc rester modifiable. Pas de paquet .deb / .rpm pour cette raison (/usr n'est pas modifiable).
@@ -9,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-APP_ID="me.tetras.CShield"
+APP_ID="me.tetras.CShield.Unstable"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 DESKTOP="$DATA/applications/$APP_ID.desktop"
 ICON="$DATA/icons/hicolor/scalable/apps/$APP_ID.svg"
@@ -26,13 +27,13 @@ if [[ ! -x cshield-gui ]]; then
 fi
 
 mkdir -p "$(dirname "$DESKTOP")" "$(dirname "$ICON")"
-cp src/GUI/resources/icons/scalable/apps/$APP_ID.svg "$ICON"
+cp src/GUI/resources/icons/scalable/apps/me.tetras.CShield.svg "$ICON"
 
 # Exec entre guillemets : le chemin peut contenir des espaces
 cat > "$DESKTOP" <<EOF
 [Desktop Entry]
 Type=Application
-Name=CShield
+Name=CShield UNSTABLE
 GenericName=Password Manager
 Comment=Keep your passwords in encrypted vaults on this computer
 Exec="$PWD/cshield-gui"

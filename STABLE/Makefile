@@ -1,9 +1,9 @@
-# Makefile CShield (UNSTABLE) : CLI avec CSON + AES-256-GCM
-# Utilisation : make | make run | make clean
+# Makefile CShield (STABLE) : CLI avec yyjson + OpenSSL
+# Utilisation : make | make run | make test | make clean
 
 CC      = gcc
 CFLAGS  = -std=c11 -Iinclude/yyJSON -Iinclude/OpenSSL -Iinclude/common
-LDLIBS  =
+LDLIBS  = -lcrypto
 
 # Optimisation : -O3 et -flto (le compilateur optimise tous les fichiers ensemble à l'édition de liens).
 # Environ 6 % plus rapide que -O2 sur PBKDF2 (là où passe presque tout le temps).
@@ -11,7 +11,7 @@ LDLIBS  =
 OPT     = -O3 -flto -flto-partition=one
 
 # Avertissements : -Wall -Wextra pour tout. Les autres seulement pour le code de CShield (cli.c et bt_*.c) :
-# CSON et AES-256-GCM sont des projets à part, compilés tels quels.
+# yyjson et ce qui l'entoure (include/yyJSON, include/OpenSSL) sont compilés sans.
 WARN    = -Wall -Wextra
 WARN_CS = -Wpedantic -Wshadow -Wconversion -Wformat=2 -Wstrict-prototypes -Wmissing-prototypes \
           -Wnull-dereference -Wcast-qual
@@ -21,7 +21,7 @@ WARN_CS = -Wpedantic -Wshadow -Wconversion -Wformat=2 -Wstrict-prototypes -Wmiss
 HARDEN  = -fstack-protector-strong -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2
 LDFLAGS =
 
-# Sous Windows (MSYS2), AES.c a besoin de bcrypt pour BCryptGenRandom
+# Sous Windows (MSYS2), bt_pwdgen.c a besoin de bcrypt pour BCryptGenRandom
 ifeq ($(OS),Windows_NT)
     LDLIBS += -lbcrypt
     EXE     = .exe
@@ -39,7 +39,7 @@ COMMON  = string memory conf vault input pwdgen log api printf box help
 # Un header modifié recompile tout ce qui peut l'inclure
 HEADERS = $(wildcard include/common/*.h) include/yyJSON/bt_yyJSON_usage.h
 
-LIB_OBJ = $(BUILD)/bt_yyJSON_usage.o $(BUILD)/bt_OpenSSL_usage.o $(COMMON:%=$(BUILD)/bt_%.o)
+LIB_OBJ = $(BUILD)/yyjson.o $(BUILD)/bt_yyJSON_usage.o $(BUILD)/bt_OpenSSL_usage.o $(COMMON:%=$(BUILD)/bt_%.o)
 CLI_OBJ = $(BUILD)/cli.o
 
 # Compilation d'un fichier : du code de CShield (avec WARN_CS) ou d'une bibliothèque (sans)
@@ -55,7 +55,10 @@ $(CLI): $(CLI_OBJ) $(LIB_OBJ)
 $(BUILD)/cli.o: src/CLI/cli.c include/OpenSSL/bt_OpenSSL_usage.h $(HEADERS) | $(BUILD)
 	$(COMPILE_CS)
 
-$(BUILD)/bt_yyJSON_usage.o: include/yyJSON/bt_yyJSON_usage.c include/yyJSON/bt_yyJSON_usage.h | $(BUILD)
+$(BUILD)/yyjson.o: include/yyJSON/yyjson.c include/yyJSON/yyjson.h | $(BUILD)
+	$(COMPILE_LIB)
+
+$(BUILD)/bt_yyJSON_usage.o: include/yyJSON/bt_yyJSON_usage.c include/yyJSON/bt_yyJSON_usage.h include/yyJSON/yyjson.h | $(BUILD)
 	$(COMPILE_LIB)
 
 $(BUILD)/bt_OpenSSL_usage.o: include/OpenSSL/bt_OpenSSL_usage.c include/OpenSSL/bt_OpenSSL_usage.h | $(BUILD)
@@ -70,7 +73,12 @@ $(BUILD):
 run: $(CLI)
 	./$(CLI)
 
+# Tous les tests de CShield (CLI et couche de session du GUI). MAKEFLAGS vidé : les tests lancent leur propre make.
+test:
+	$(CC) -o tests/test$(EXE) tests/test.c
+	MAKEFLAGS= ./tests/test$(EXE)
+
 clean:
 	rm -rf $(BUILD) $(CLI)
 
-.PHONY: all run clean
+.PHONY: all run test clean

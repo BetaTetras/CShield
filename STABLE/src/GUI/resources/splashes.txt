@@ -21,7 +21,7 @@ Segmentation fault
 Memory leaks? In this economy?
 // Hope for the best...
 My private certificate? It's 4
-UNSTABLE, just like my mental state lmao
+STABLE, unlike my mental state lmao
 Psssst, the master password is *********
 Brute force? 1.158e+77 possibilities
 Ok Claude, build me the GUI, make no mistake
