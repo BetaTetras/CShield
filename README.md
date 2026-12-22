@@ -11,6 +11,8 @@
 
 **CShield** is a password manager written in C, with a desktop app and a command line: your passwords are stored in encrypted vaults on your own machine, with no cloud and no account.
 
+**[⬇️ Download the latest version](https://github.com/BetaTetras/CShield/releases/latest)** for Windows or Linux
+
 ## 🔀 | STABLE or UNSTABLE?
 CShield comes in two versions. They do the same thing, pass the same tests and open the same vaults: only the libraries change.
 
@@ -22,7 +24,45 @@ CShield comes in two versions. They do the same thing, pass the same tests and o
 
 **UNSTABLE** does not mean you will lose your data: its encryption and its JSON have only been used and checked by far fewer people than OpenSSL and yyjson.
 
+## 📦 | Installation
+The files to download are in the [Releases](https://github.com/BetaTetras/CShield/releases). STABLE and UNSTABLE can be installed at the same time, each with its own vaults.
+
+### Windows (10 / 11, 64-bit):
+Run `CShield-STABLE-0.4-WINDOWS.exe` and follow the steps. The installer is not signed: if Windows shows *"Windows protected your PC"*, click **More info**, then **Run anyway**.
+
+### Linux:
+You need GTK 4 and libadwaita 1.5 or newer: Debian 13, Ubuntu 24.04 or more recent.
+```sh
+tar xf CShield-STABLE-0.4-LINUX.tar.gz
+cd CShield-STABLE-0.4-linux
+./install.sh
+```
+CShield is added to the applications menu, and the `cshield` command to the terminal (`cshield-unstable` for UNSTABLE).
+
+### Update or uninstall:
+| **System**  | **Update**                              | **Uninstall**                 | **Where the vaults are**                             |
+|-------------|-----------------------------------------|-------------------------------|------------------------------------------------------|
+| *Windows*   | Run the new installer                   | Settings > Apps               | `%LOCALAPPDATA%\Programs\CShield STABLE\vaults`     |
+| *Linux*     | `./install.sh` from the new archive     | `./install.sh --remove`       | `~/.local/opt/CShield-STABLE/vaults`                 |
+
+In both cases, **your vaults are never deleted**.
+
 ## 📋 | Features of CShield
+- 🔐 **Encrypted vaults**: AES-256-GCM, with a key derived from your master password
+- 🖥️ **An app and a command line**, which use the same vaults
+- 📋 **Password copy**: the clipboard clears itself after 20 s
+- 🔒 **Auto-lock** after 5 min of inactivity
+- 🔎 **Search** by tags or by words, everywhere
+- 🕓 **Password history**: every old password is kept with its date
+- 🎲 **Password generator**: length and characters of your choice
+- 🐧 **Linux and Windows**, with no administrator rights needed
+
+When you change a password, the old one is not lost. `cshield shw --history` shows each one, with its date and how long it was used:
+
+<p align="center"><img src="docs/images/history.png" width="560" alt="cshield shw --history: the 6 passwords of an entry, from the newest to the oldest"></p>
+
+<details>
+<summary><b>See all the features, with the version they arrived in</b></summary>
 
 | **Features**                                                                     | **Version** |
 |----------------------------------------------------------------------------------|:-----------:|
@@ -65,28 +105,81 @@ CShield comes in two versions. They do the same thing, pass the same tests and o
 | **Windows installer** (`v0.3`) and **Linux archive** with `install.sh` (`v0.4`), no administrator rights needed | `v0.4` |
 | **Optimized and hardened build** (`-O3`, LTO, stack protector, `_FORTIFY_SOURCE`, PIE and RELRO on Linux), no warning with strict options | `v0.2` |
 
-## 📦 | Installation
-The files to download are in the [Releases](https://github.com/BetaTetras/CShield/releases). STABLE and UNSTABLE can be installed at the same time, each with its own vaults.
+</details>
 
-### Windows (10 / 11, 64-bit):
-Run `CShield-STABLE-0.4-WINDOWS.exe` and follow the steps. The installer is not signed: if Windows shows *"Windows protected your PC"*, click **More info**, then **Run anyway**.
+## 🧩 | Usage
+### The app:
+On the first launch, create a vault and choose its master password. Your applications are then on the left, their IDs in the middle and the details on the right. The password stays hidden, and one click copies it:
 
-### Linux:
-You need GTK 4 and libadwaita 1.5 or newer: Debian 13, Ubuntu 24.04 or more recent.
+<p align="center"><img src="docs/images/app.png" width="800" alt="The CShield app with a demo vault: applications, IDs and details in three columns"></p>
+
+The rest is done with the mouse, or with the shortcuts:
+
+| **Shortcut**       | **What it does**               |
+|--------------------|--------------------------------|
+| `Ctrl+N`           | New entry                      |
+| `Ctrl+F`           | Search                         |
+| `Ctrl+Shift+C`     | Copy the password              |
+| `Ctrl+L`           | Lock the vault                 |
+| `Ctrl+,`           | Preferences                    |
+| `Ctrl+Q`           | Quit                           |
+
+### The command line:
 ```sh
-tar xf CShield-STABLE-0.4-LINUX.tar.gz
-cd CShield-STABLE-0.4-linux
-./install.sh
+cshield init perso                              # create a vault (asks a master password)
+cshield config --default_vault perso            # use it when --vault is not given
+cshield crt --app Google --id main --password   # add an entry, the password is asked after
+cshield crt --app Github --id work              # same, with a generated password
+cshield shw                                     # list the applications
+cshield shw --app Google --id main --show       # show an entry with its password
+cshield mdf --app Google --id main --password   # change a password (the old one goes to the history)
+cshield gen --length 32                         # generate a password
 ```
-CShield is added to the applications menu, and the `cshield` command to the terminal (`cshield-unstable` for UNSTABLE).
 
-### Update or uninstall:
-| **System**  | **Update**                              | **Uninstall**                 | **Where the vaults are**                             |
-|-------------|-----------------------------------------|-------------------------------|------------------------------------------------------|
-| *Windows*   | Run the new installer                   | Settings > Apps               | `%LOCALAPPDATA%\Programs\CShield STABLE\vaults`     |
-| *Linux*     | `./install.sh` from the new archive     | `./install.sh --remove`       | `~/.local/opt/CShield-STABLE/vaults`                 |
+With many entries, tags find the right ones quickly. For example, `cshield shw --tags gaming`:
 
-In both cases, **your vaults are never deleted**.
+<p align="center"><img src="docs/images/terminal.png" width="700" alt="cshield shw --tags gaming: a table with the 9 entries that have this tag"></p>
+
+### The commands:
+| **Command**                       | **What it does**                                              |
+|-----------------------------------|---------------------------------------------------------------|
+| `crt` / `create`                  | Add an entry                                                  |
+| `mdf` / `modify`                  | Change an entry, rename an application or an ID               |
+| `dlt` / `delete`                  | Remove an entry or a whole application                        |
+| `shw` / `show`                    | List, show or search entries                                  |
+| `init`                            | Create a vault                                                |
+| `vaults`                          | List the vaults and their size                                |
+| `password`                        | Change the master password of a vault                         |
+| `decrypt` / `encrypt`             | Write a vault as JSON / create a vault from a JSON file       |
+| `remove`, `rename`, `copy`        | Safe-erase, rename, copy a vault                              |
+| `gen` / `generate`                | Generate a password                                           |
+| `config`                          | Change the configuration                                      |
+| `log`                             | Read the action log or the error log                          |
+| `--info`, `--version`, `--help`   | Show the configuration, the version, the help                 |
+
+### The files:
+The first launch creates everything next to the executable. The app and the CLI use the same files:
+
+| **Path**                | **Content**                                                            |
+|-------------------------|------------------------------------------------------------------------|
+| `.config/conf.json`     | The configuration (`cshield --info` to see it)                        |
+| `vaults/<name>.cshield` | The encrypted vaults                                                   |
+| `log/action.log`        | What was done on which vault, only if `log_action` is `true` (never any secret) |
+| `log/error.log`         | The internal errors                                                    |
+
+### The configuration:
+| **Option**            | **Default**            | **Role**                                          |
+|-----------------------|------------------------|---------------------------------------------------|
+| `--default_vault`     | *(none)*               | Vault used without `--vault`                      |
+| `--vaults_dir_path`   | `vaults/`              | Folder of the vaults                              |
+| `--log_action`        | `false`                | Turn the action log on / off                      |
+| `--log_action_path`   | `log/action.log`       | File of the action log                            |
+| `--pbkdf2_iterations` | `600000`               | Key derivation cost (100 000 minimum)             |
+| `--fancy`             | `true`                 | Colors and Unicode, or plain ASCII                |
+| `--length`            | `20`                   | Length of the generated passwords                 |
+| `--uppercase`, `--lowercase`, `--digits`, `--symbols` | `true` | Character sets of the generator |
+
+Example: `cshield config --length 32 --symbols false`
 
 ## ⚙️ | Build
 ### Requirements:
@@ -130,72 +223,6 @@ make -f gui.mk dist              # Windows: dist/CShield-STABLE-0.4-WINDOWS.exe
 bash packaging/linux/dist.sh     # Linux: dist/CShield-STABLE-0.4-LINUX.tar.gz
 ```
 Everything is explained (in French) in [packaging/windows/README.md](STABLE/packaging/windows/README.md).
-
-## 🧩 | Usage
-### The app:
-On the first launch, create a vault and choose its master password. The rest is done with the mouse, or with the shortcuts:
-
-| **Shortcut**       | **What it does**               |
-|--------------------|--------------------------------|
-| `Ctrl+N`           | New entry                      |
-| `Ctrl+F`           | Search                         |
-| `Ctrl+Shift+C`     | Copy the password              |
-| `Ctrl+L`           | Lock the vault                 |
-| `Ctrl+,`           | Preferences                    |
-| `Ctrl+Q`           | Quit                           |
-
-### The command line:
-```sh
-cshield init perso                              # create a vault (asks a master password)
-cshield config --default_vault perso            # use it when --vault is not given
-cshield crt --app Google --id main --password   # add an entry, the password is asked after
-cshield crt --app Github --id work              # same, with a generated password
-cshield shw                                     # list the applications
-cshield shw --app Google --id main --show       # show an entry with its password
-cshield mdf --app Google --id main --password   # change a password (the old one goes to the history)
-cshield gen --length 32                         # generate a password
-```
-
-### The commands:
-| **Command**                       | **What it does**                                              |
-|-----------------------------------|---------------------------------------------------------------|
-| `crt` / `create`                  | Add an entry                                                  |
-| `mdf` / `modify`                  | Change an entry, rename an application or an ID               |
-| `dlt` / `delete`                  | Remove an entry or a whole application                        |
-| `shw` / `show`                    | List, show or search entries                                  |
-| `init`                            | Create a vault                                                |
-| `vaults`                          | List the vaults and their size                                |
-| `password`                        | Change the master password of a vault                         |
-| `decrypt` / `encrypt`             | Write a vault as JSON / create a vault from a JSON file       |
-| `remove`, `rename`, `copy`        | Safe-erase, rename, copy a vault                              |
-| `gen` / `generate`                | Generate a password                                           |
-| `config`                          | Change the configuration                                      |
-| `log`                             | Read the action log or the error log                          |
-| `--info`, `--version`, `--help`   | Show the configuration, the version, the help                 |
-
-### The files:
-The first launch creates everything next to the executable. The app and the CLI use the same files:
-
-| **Path**                | **Content**                                                            |
-|-------------------------|------------------------------------------------------------------------|
-| `.config/conf.json`     | The configuration (`cshield --info` to see it)                        |
-| `vaults/<name>.cshield` | The encrypted vaults                                                   |
-| `log/action.log`        | What was done on which vault, only if `log_action` is `true` (never any secret) |
-| `log/error.log`         | The internal errors                                                    |
-
-### The configuration:
-| **Option**            | **Default**            | **Role**                                          |
-|-----------------------|------------------------|---------------------------------------------------|
-| `--default_vault`     | *(none)*               | Vault used without `--vault`                      |
-| `--vaults_dir_path`   | `vaults/`              | Folder of the vaults                              |
-| `--log_action`        | `false`                | Turn the action log on / off                      |
-| `--log_action_path`   | `log/action.log`       | File of the action log                            |
-| `--pbkdf2_iterations` | `600000`               | Key derivation cost (100 000 minimum)             |
-| `--fancy`             | `true`                 | Colors and Unicode, or plain ASCII                |
-| `--length`            | `20`                   | Length of the generated passwords                 |
-| `--uppercase`, `--lowercase`, `--digits`, `--symbols` | `true` | Character sets of the generator |
-
-Example: `cshield config --length 32 --symbols false`
 
 ## ⚠️ | Good to know
 - **There is no way to recover a lost master password**: the vault is then lost.
