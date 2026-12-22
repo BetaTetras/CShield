@@ -17,8 +17,6 @@ https://github.com/user-attachments/assets/84a30e70-4228-4733-af8b-f2edbb00e592
 
 *Musique : [Nassau of Lyrailie](https://www.youtube.com/watch?v=ECkSkq0dRmo)*
 
-## 🔀 | STABLE ou UNSTABLE ?
-
 ## 🔀 | STABLE or UNSTABLE?
 CShield comes in two versions. They do the same thing, pass the same tests and open the same vaults: only the libraries change.
 
