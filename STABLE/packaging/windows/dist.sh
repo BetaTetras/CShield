@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prépare dist/CShield : le GUI, la CLI et tout ce dont GTK a besoin pour tourner sur un PC sans MSYS2.
-# Puis, si Inno Setup est installé, construit l'installateur dist/CShield-STABLE-<version>-setup.exe.
+# Puis, si Inno Setup est installé, construit l'installateur dist/CShield-STABLE-<version>-WINDOWS.exe.
 #
 # À lancer depuis STABLE, dans un terminal MSYS2 UCRT64 :  make -f gui.mk dist
 #
@@ -135,4 +135,4 @@ fi
 
 echo "==> Installateur"
 "$ISCC" //Q "//DAppVersion=$VERSION" packaging/windows/cshield.iss
-echo "    dist/CShield-STABLE-$VERSION-setup.exe"
+echo "    dist/CShield-STABLE-$VERSION-WINDOWS.exe"

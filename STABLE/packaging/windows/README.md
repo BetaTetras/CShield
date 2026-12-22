@@ -37,7 +37,7 @@ make -f gui.mk dist
 
 1. compile `cshield-gui.exe` et `cshield.exe` ;
 2. remplit `dist/CShield/` avec tout ce qu'il faut pour tourner sans MSYS2 (DLL, lecteurs d'images, icônes, réglages GTK), et les licences ;
-3. si Inno Setup est trouvé, crée `dist/CShield-STABLE-<version>-setup.exe`.
+3. si Inno Setup est trouvé, crée `dist/CShield-STABLE-<version>-WINDOWS.exe`.
 
 Pour tester sans installer : lancer `dist/CShield/cshield-gui.exe` en double-cliquant dessus dans l'Explorateur
 (pas depuis le terminal MSYS2, qui trouverait les DLL de MSYS2 et cacherait un oubli).

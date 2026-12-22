@@ -124,8 +124,8 @@ Les tests compilent CShield dans un dossier temporaire et y lancent les vraies c
 
 ### Créer les fichiers à publier :
 ```sh
-make -f gui.mk dist              # Windows : dist/CShield-STABLE-0.4-setup.exe
-bash packaging/linux/dist.sh     # Linux : dist/CShield-STABLE-0.4-linux.tar.gz
+make -f gui.mk dist              # Windows : dist/CShield-STABLE-0.4-WINDOWS.exe
+bash packaging/linux/dist.sh     # Linux : dist/CShield-STABLE-0.4-LINUX.tar.gz
 ```
 Tout est expliqué dans [packaging/windows/README.md](STABLE/packaging/windows/README.md).
 
