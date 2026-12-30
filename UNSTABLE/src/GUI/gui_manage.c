@@ -525,7 +525,7 @@ void cs_dialogExportVault(const char* vault){
 
     GtkWidget* page = adw_preferences_page_new();
     d->error = cs_addErrorGroup(page);
-    char* warning = g_strdup_printf("This writes everything in “%s” (passwords, history, notes and tags) to a plain, "
+    char* warning = g_strdup_printf("This writes everything in “%s” (passwords, history, links, notes and tags) to a plain, "
                                     "unencrypted JSON file next to your vaults. Anyone who can read that file can read "
                                     "your passwords.",vault);
     addNote(page,warning,TRUE);

@@ -2157,6 +2157,56 @@ static int testModifyNoteTags(void){
     return 0;
 }
 
+static int finds(JsonValue* root, int byTags, const char* terms, char op, const char* expected);
+
+// Lien de l'entrée : celui attendu ? (NULL : l'entrée n'a pas de lien du tout)
+static int linked(JsonValue* root, const char* app, const char* id, const char* expected){
+    CShieldParams p = params(app, id, NULL, NULL, NULL);
+    CShieldEntry e = {0};
+    int ok = getSingleEntry(root, &e, &p) == 0;
+    ok = ok && (expected == NULL ? e.link == NULL : e.link != NULL && same(e.link, expected));
+    bt_freeCShieldEntry(&e);
+    return ok;
+}
+
+static int testLink(void){
+    JsonValue root = parse(BLANK);
+    size_t bad;
+    CShieldIntegrityRes res;
+    CShieldParams p = params("Youtube", "main", "mdp", "note", "video");
+    p.link = "youtube.com/é?a=\"1\"&b=2";
+    CHECK(addEntry(&root, &p) == 0 && linked(&root, "Youtube", "main", "youtube.com/é?a=\"1\"&b=2"));
+    bt_freeCShieldParams(&p);
+    CHECK(add(&root, "Google", "main", "mdp", "note", NULL) == 0 && linked(&root, "Google", "main", ""));
+    CHECK(finds(&root, 0, "YOUTUBE.com", '&', "main(link)") && checkIntegrity(&root, &res) == 0);
+    // Changer la note ne touche pas au lien, et inversement
+    CHECK(modify(&root, params("Youtube", "main", NULL, "autre", NULL), &bad) == 0 && linked(&root, "Youtube", "main", "youtube.com/é?a=\"1\"&b=2"));
+    p = params("Youtube", "main", NULL, NULL, NULL);
+    p.link = "https://youtu.be";
+    CHECK(modify(&root, p, &bad) == 0 && linked(&root, "Youtube", "main", "https://youtu.be") && holds(&root, "Youtube", "main", "mdp", "autre"));
+    p.link = "";
+    CHECK(modify(&root, p, &bad) == 0 && linked(&root, "Youtube", "main", ""));
+    freeValue(&root);
+
+    // Vault d'avant la 0.5 : pas de lien, ce n'est pas une erreur, et on peut en ajouter un
+    root = parse(REF_VAULT_JSON);
+    CHECK(checkIntegrity(&root, &res) == 0 && linked(&root, "Société", "élodie", NULL) && finds(&root, 0, "été", '&', "élodie(app, tags)"));
+    CHECK(modify(&root, params("Société", "élodie", NULL, "note", NULL), &bad) == 0 && linked(&root, "Société", "élodie", NULL));
+    p = params("Société", "élodie", NULL, NULL, NULL);
+    for(int i = 0; i < 2; i++){   // la première fois la clé est ajoutée, la deuxième elle est remplacée
+        p.link = i == 0 ? "a.fr" : "b.fr";
+        CHECK(modify(&root, p, &bad) == 0 && linked(&root, "Société", "élodie", p.link) && checkIntegrity(&root, &res) == 0);
+    }
+    char* text = NULL;
+    CHECK(sprintfValue(&text, root) == 0);
+    freeValue(&root);
+    root = parse(text);
+    free(text);
+    CHECK(checkIntegrity(&root, &res) == 0 && linked(&root, "Société", "élodie", "b.fr") && tagged(&root, "Société", "élodie", "été"));
+    freeValue(&root);
+    return 0;
+}
+
 static int testPasswordHistory(void){
     JsonValue root = parse(BLANK);
     CHECK(add(&root, "a", "b", "un\"1", NULL, NULL) == 0);
@@ -2287,7 +2337,10 @@ static int testFindWords(void){
     CHECK(finds(&root, 0, "goo,main", '&', "main(app, id)") && finds(&root, 0, "goo,nope", '&', "") && finds(&root, 0, "nope,hub", '|', "work(app)"));
     CHECK(finds(&root, 0, "mdpGoogle", '&', ""));   // jamais de recherche dans les mots de passe
     freeValue(&root);
-    CHECK(add((root = parse(BLANK), &root), "zz", "zz", "p", "zz", "zz") == 0 && finds(&root, 0, "z", '&', "zz(app, id, note, tags)"));
+    CShieldParams p = params("zz", "zz", "p", "zz", "zz");
+    p.link = "zz";
+    CHECK(addEntry((root = parse(BLANK), &root), &p) == 0 && finds(&root, 0, "z", '&', "zz(app, id, note, link, tags)"));
+    bt_freeCShieldParams(&p);
     freeValue(&root);
     return 0;
 }
@@ -2455,7 +2508,11 @@ static int testIntegrity(void){
         {VAULT(ENTRY("\"\"", "[]", "[{\"password\":\"\"}]")), "One of the old passwords is invalid", "A", "I", "password_history"},
         {VAULT(ENTRY("\"\"", "[]", "[{\"password\":\"\",\"changed_at\":1}]")), "One of the old passwords is invalid", "A", "I", "password_history"},
         {VAULT("{\"password\":\"\",\"note\":\"\",\"tags\":[],\"password_history\":[],\"created_at\":\"\",\"updated_at\":\"\",\"x\":1}"),
-         "Too many values inside the entry", "A", "I", NULL}
+         "Too many values inside the entry", "A", "I", NULL},
+        {VAULT("{\"password\":\"\",\"note\":\"\",\"link\":\"\",\"tags\":[],\"password_history\":[],\"created_at\":\"\",\"updated_at\":\"\",\"x\":1}"),
+         "Too many values inside the entry", "A", "I", NULL},
+        {VAULT("{\"password\":\"\",\"note\":\"\",\"link\":1,\"tags\":[],\"password_history\":[],\"created_at\":\"\",\"updated_at\":\"\"}"),
+         "The value is not a string", "A", "I", "link"}
     };
     CShieldIntegrityRes res;
     for(size_t i = 0; i < COUNT(bad); i++){
@@ -2905,6 +2962,7 @@ static CShieldEntry displayEntry(char** tags, char** old, char** dates){
     e.id = "élodie";
     e.pwd = "MotDePasseTrèsSecret";
     e.note = "une note assez longue pour passer à la ligne, avec des accents é à ü et\tune tabulation, puis encore un peu de texte";
+    e.link = "https://www.exemple.fr/une/adresse/assez/longue/pour/passer/a/la/ligne?page=1&langue=fr#bas";
     e.tags = tags;
     e.nbOfTags = 3;
     e.created = "2026-01-02T03:04:05Z";
@@ -2942,7 +3000,10 @@ static int testBoxes(void){
         BOX(bt_boxSingleEntry(&list[0], 0), "élodie");
         CHECK(strstr(shown, "MotDePasse") == NULL && strchr(shown, '\033') == NULL && strchr(shown, '\t') == NULL);
         BOX(bt_boxSingleEntry(&list[0], 1), "MotDePasseTrèsSecret");
+        CHECK(max < 120 || strstr(shown, list[0].link) != NULL);   // jamais coupé : une seule ligne quand il y a la place
+        CHECK(strstr(shown, "#bas") != NULL);
         BOX(bt_boxMultiEntry(list, 2, 0), "élo");
+        CHECK(max < 80 || strstr(shown, "https:") != NULL);
         CHECK(strstr(shown, "MotDePasse") == NULL);
         BOX(bt_boxTagsMatching(list, 2, 0, tags, 2, '&'), "AND");
         BOX(bt_boxWordMatching(list, 2, 0, tags, 2, '|'), "OR");
@@ -2958,6 +3019,15 @@ static int testBoxes(void){
     outputStart();
     CHECK(bt_boxPwdHistory(&list[0], 1) == 0 && strstr(output(), "ancien1") != NULL && strstr(shown, "ancien2") != NULL);
     CHECK(strstr(shown, "153 days") != NULL);   // du 1er mai au 1er octobre
+    // Aucun lien : pas de colonne Link. Un seul suffit pour la voir
+    list[0].link = "";
+    list[1].link = NULL;
+    outputStart();
+    CHECK(bt_boxMultiEntry(list, 2, 0) == 0 && bt_boxTagsMatching(list, 2, 0, tags, 2, '&') == 0 && bt_boxWordMatching(list, 2, 0, tags, 2, '|') == 0);
+    CHECK(strstr(output(), "Link") == NULL);
+    list[1].link = "youtube.com";
+    outputStart();
+    CHECK(bt_boxMultiEntry(list, 2, 0) == 0 && strstr(output(), "Link") != NULL && strstr(shown, "youtube.com") != NULL);
     return 0;
 }
 
@@ -3013,7 +3083,7 @@ static int testEmptyBoxes(void){
 
 static int testHelpPages(void){
     struct { int (*print)(void); const char* text; } list[] = {
-        {bt_printHelpGeneral, "Usage"}, {bt_printHelpCrt, "--password"}, {bt_printHelpMdf, "--add-tags"}, {bt_printHelpDlt, "--id"},
+        {bt_printHelpGeneral, "Usage"}, {bt_printHelpCrt, "--link"}, {bt_printHelpMdf, "--add-tags"}, {bt_printHelpDlt, "--id"},
         {bt_printHelpShw, "--search"}, {bt_printHelpGen, "--length"}, {bt_printHelpConfig, "--pbkdf2_iterations"},
         {bt_printHelpVaults, "rename"}, {bt_printHelpLog, "--since"}, {bt_printInfo, "100000 iterations"}, {bt_printVersion, VERSION_CSHIELD_STR}
     };
@@ -3909,6 +3979,8 @@ static int testCliMasterPassword(void){
 static int testCliCreate(void){
     CHECK(prepareCli() == 0);
     CLI(0, "successfully saved", OPEN "mdpSteam\nmdpSteam\n", "crt", "--app", "Steam", "--id", "main", "--password", "--tags", "jeux", "été", "--note", "note \"1\" é");
+    CLI(0, "successfully saved", OPEN "mdpTube\nmdpTube\n", "crt", "--app", "Tube", "--id", "main", "--password", "-l", "youtube.com");
+    CLI(0, "youtube.com", OPEN, "shw", "--app", "Tube", "--id", "main");
     CLI(1, "not the same", OPEN "aaa\nbbb\n", "crt", "--app", "Steam", "--id", "autre", "--password");
     CLI(1, "Entry already existing", OPEN "x\nx\n", "crt", "--app", "Steam", "--id", "main", "--password");
     CLI(0, "successfully saved", OPEN "pàs\"sé\\\npàs\"sé\\\n", "crt", "--app", "Soc\"iété", "--id", "él\\odie\\", "--password");
@@ -3972,6 +4044,8 @@ static int testCliModify(void){
     CHECK(prepareCli() == 0);
     CLI(0, "successfully saved", OPEN, "mdf", "--app", "Github", "--id", "work", "--add-tags", "git", "--note", "hello é");
     CLI(0, "Github", OPEN, "shw", "--search", "hello");
+    CLI(0, "successfully saved", OPEN, "mdf", "--app", "Github", "--id", "work", "--link", "github.com/login");
+    CLI(0, "Github", OPEN, "shw", "--search", "login");
     CLI(1, "already inside", OPEN, "mdf", "--app", "Github", "--id", "work", "--add-tags", "git");
     CLI(1, "is not inside", OPEN, "mdf", "--app", "Github", "--id", "work", "--remove-tags", "nope");
     CLI(0, "successfully saved", "y\n" OPEN, "mdf", "--app", "Github", "--id", "work", "--tags", "seul");
@@ -4010,6 +4084,7 @@ static int testCliBadArguments(void){
         {"already used", {"shw", "--app", "a", "--app", "b"}}, {"ID name missing", {"shw", "--app", "a", "--id"}},
         {"Vault name missing", {"shw", "--vault"}}, {"No tag provided", {"shw", "--tags"}}, {"No word provided", {"shw", "--search"}},
         {"Only one operator", {"shw", "--tags", "a", "--or", "--and"}}, {"Note missing", {"mdf", "--app", "a", "--id", "b", "--note"}},
+        {"Link missing", {"mdf", "--app", "a", "--id", "b", "--link", "--note", "c"}}, {"'--link' is useless", {"dlt", "--link", "a"}},
         {"'--new-id' already typed", {"mdf", "--app", "a", "--new-id", "b", "--new-app", "c"}},
         {"only one method allowed", {"mdf", "--app", "a", "--add-tags", "b", "--remove-tags", "c"}}
     };
@@ -4164,7 +4239,7 @@ static int testCliLog(void){
 
 static int testCliNoSecretInLogs(void){
     CHECK(prepareCli() == 0 && enableLog() == 0);
-    CLI(0, "successfully saved", OPEN "SecretMdp\nSecretMdp\n", "crt", "--app", "SecretApp", "--id", "SecretId", "--password", "--note", "SecretNote", "--tags", "SecretTag");
+    CLI(0, "successfully saved", OPEN "SecretMdp\nSecretMdp\n", "crt", "--app", "SecretApp", "--id", "SecretId", "--password", "--note", "SecretNote", "--link", "SecretLink", "--tags", "SecretTag");
     CLI(1, "Wrong password", "SecretFaux\n", "shw");
     CLI(0, "successfully removed", OPEN, "dlt", "--app", "SecretApp", "--id", "SecretId");
     writeText("log/error.log", "");
@@ -4384,6 +4459,7 @@ static const Test LIST[] = {
     {"ENTRIES", "Removing entries", testRemoveEntry},
     {"ENTRIES", "Renaming apps and IDs", testRename},
     {"ENTRIES", "Changing note and tags", testModifyNoteTags},
+    {"ENTRIES", "Link of an entry", testLink},
     {"ENTRIES", "Changing password, with history", testPasswordHistory},
     {"ENTRIES", "Reading one or all entries", testReadEntries},
     {"ENTRIES", "List of apps", testAppsInfo},

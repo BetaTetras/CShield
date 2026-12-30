@@ -35,7 +35,7 @@ void bt_deepFree(size_t numberToFree,void** p){
 
 void bt_freeCShieldEntry(CShieldEntry *entry){
     nukeString(entry->pwd,bt_strlen(entry->pwd));
-    bt_multiFree(7,entry->app,entry->id,entry->pwd,entry->note,entry->created,entry->updated,entry->matchingSrc);
+    bt_multiFree(8,entry->app,entry->id,entry->pwd,entry->note,entry->link,entry->created,entry->updated,entry->matchingSrc);
     bt_deepFree(entry->nbOfTags,(void**)entry->tags);
 
     if(entry->password_history != NULL){

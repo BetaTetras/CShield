@@ -1983,6 +1983,7 @@ static int readEntryArgs(CShieldParams* e,char* argv[],int argc,method m){
     int paramAPP = 0;
     int paramID = 0;
     int paramNOTE = 0;
+    int paramLINK = 0;
     int paramTAGS = 0;
     int paramNewApp = 0;
     int paramNewID = 0;
@@ -2068,6 +2069,31 @@ static int readEntryArgs(CShieldParams* e,char* argv[],int argc,method m){
                 return 1;
             }
             e->note = argv[i+1];
+            i++;
+        }else if(isOneOfThemEqual(argv[i],2,"--link","-l")){
+            const char* useless = NULL;
+            if(m == dlt){
+                useless = "The parameter '--link' is useless for the dlt method";
+            }else if(m == mdf && paramNewApp == 1){
+                useless = "The parameter '--link' is useless while changing the name of an app";
+            }else if(m == mdf && paramNewID == 1){
+                useless = "The parameter '--link' is useless while changing the name of an ID";
+            }else if(m == shw){
+                useless = "The parameter '--link' is useless while exposing an entry";
+            }
+            if(useless != NULL){
+                print_WRN("%s",useless);
+                skipValue(argv,argc,&i);
+                continue;
+            }
+            if(i+1 >= argc || isFlag(argv[i+1])){
+                print_WRN("Link missing after '--link' flag");
+                return 1;
+            }
+            if(isAlreadyUsed(&paramLINK,argv[i])){
+                return 1;
+            }
+            e->link = argv[i+1];
             i++;
         }else if(isOneOfThemEqual(argv[i],6,"--tags","-t","--add-tags","-at","--remove-tags","-rt")){
             int isTagChange = isOneOfThemEqual(argv[i],4,"--add-tags","-at","--remove-tags","-rt");
@@ -2209,7 +2235,7 @@ static int readEntryArgs(CShieldParams* e,char* argv[],int argc,method m){
             if(isAlreadyUsed(&paramHISTORY,argv[i])){
                 return 1;
             }
-            if(paramNOTE == 1 || paramTAGS == 1){
+            if(paramNOTE == 1 || paramLINK == 1 || paramTAGS == 1){
                 print_WRN("Parameters other than '--app' and '--id' are useless with the flag '--history'");
             }
             e->history = 1;
@@ -2225,7 +2251,7 @@ static int readEntryArgs(CShieldParams* e,char* argv[],int argc,method m){
             if(isAlreadyUsed(&paramNewApp,argv[i])){
                 return 1;
             }
-            if(paramID == 1 || paramNOTE == 1 || paramTAGS != 0 || paramNewPwd == 1){
+            if(paramID == 1 || paramNOTE == 1 || paramLINK == 1 || paramTAGS != 0 || paramNewPwd == 1){
                 print_WRN("All parameters other than '--app' and '--new-app' are useless while changing the name of an app");
             }
             e->newAppName = argv[i+1];
@@ -2242,7 +2268,7 @@ static int readEntryArgs(CShieldParams* e,char* argv[],int argc,method m){
             if(isAlreadyUsed(&paramNewID,argv[i])){
                 return 1;
             }
-            if(paramNOTE == 1 || paramTAGS != 0 || paramNewApp == 1 || paramNewPwd == 1){
+            if(paramNOTE == 1 || paramLINK == 1 || paramTAGS != 0 || paramNewApp == 1 || paramNewPwd == 1){
                 print_WRN("All parameters other than '--app', '--id' and '--new-id' are useless while changing the ID of an entry");
             }
             e->newIDName = argv[i+1];
@@ -2300,8 +2326,8 @@ static int readEntryArgs(CShieldParams* e,char* argv[],int argc,method m){
             print_WRN("--id parameter missing");
             return 1;
         }
-        if(paramNewApp == 0 && paramNewID == 0 && paramNOTE == 0 && paramTAGS == 0 && paramNewPwd == 0){
-            print_WRN("Nothing to modify, use '--note', '--tags', '--add-tags', '--remove-tags', '--password', '--new-app' or '--new-id'");
+        if(paramNewApp == 0 && paramNewID == 0 && paramNOTE == 0 && paramLINK == 0 && paramTAGS == 0 && paramNewPwd == 0){
+            print_WRN("Nothing to modify, use '--note', '--link', '--tags', '--add-tags', '--remove-tags', '--password', '--new-app' or '--new-id'");
             return 1;
         }
 
@@ -2311,6 +2337,7 @@ static int readEntryArgs(CShieldParams* e,char* argv[],int argc,method m){
         }
         if(paramNewApp == 1 || paramNewID == 1){
             e->note = NULL;
+            e->link = NULL;
             bt_freeCShieldTermList(&e->tags);
             e->newPassword = 0;
             e->tagsMethod = 0;
@@ -2504,7 +2531,7 @@ static int isTagAlreadyHere(char** tags,size_t numberOfTags,char* newTag){
 }
 
 static int isFlag(const char* str){
-    return isOneOfThemEqual(str,28,"--app","-a","--id","-i","--note","-n","--tags","-t",
+    return isOneOfThemEqual(str,30,"--app","-a","--id","-i","--note","-n","--link","-l","--tags","-t",
                             "--add-tags","-at","--remove-tags","-rt","--new-app","-na",
                             "--new-id","-ni","--password","-p","--search","-se",
                             "--and","--or","--show","-sh","--history","-h","--vault","-vlt");

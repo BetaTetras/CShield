@@ -90,6 +90,7 @@ When you change a password, the old one is not lost. `cshield shw --history` sho
 | **No work overwritten**: if the CLI changes a vault that is open in the app, the app refuses to overwrite it | `v0.3` |
 | [📝] *Entries*                                                                   |             |
 | **Entries by application and ID** (login, mail...), with **tags** and a **note** | `v0.1`      |
+| **Link** in each entry (`youtube.com`) with `--link`: search it, copy it, open it in the browser from the interface | `v0.5` |
 | **Add / modify / delete** with `crt`, `mdf`, `dlt`: password, note, tags, rename an application or an ID, delete an entry or a whole application | `v0.1` |
 | **Password history**: every old password is kept with its date (`shw --history`) | `v0.1`      |
 | [🔎] *Search & display*                                                          |             |
@@ -110,7 +111,7 @@ When you change a password, the old one is not lost. `cshield shw --history` sho
 | **Portable**: configuration, vaults and logs live next to the executable         | `v0.1`      |
 | **UNSTABLE CLI with no dependency**: C11 and the system only, with [CSON](https://github.com/BetaTetras/CSON) (JSON) and [AES-256-GCM](https://github.com/BetaTetras/AES-256-GCM) (encryption) as submodules | `v0.1` |
 | **Linux and Windows**, for both versions                                         | `v0.1`      |
-| **183 automatic tests** (`tests/test.c`), the same for STABLE and UNSTABLE       | `v0.5`      |
+| **184 automatic tests** (`tests/test.c`), the same for STABLE and UNSTABLE       | `v0.5`      |
 | **Windows installer** (`v0.3`) and **Linux archive** with `install.sh` (`v0.4`), no administrator rights needed | `v0.4` |
 | **Optimized and hardened build** (`-O3`, LTO, stack protector, `_FORTIFY_SOURCE`, PIE and RELRO on Linux), no warning with strict options | `v0.2` |
 

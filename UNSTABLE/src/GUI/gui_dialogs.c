@@ -225,10 +225,12 @@ typedef struct{
     char* origApp;              // NULL : nouvelle entrée
     char* origId;
     char* origNote;
+    char* origLink;
     char* origTags;             // tags d'origine joints par ", " (pour voir s'ils ont changé)
     size_t idsInApp;            // nombre d'identifiants de origApp (avertissement de renommage)
     GtkWidget* appRow;
     GtkWidget* idRow;
+    GtkWidget* linkRow;
     GtkWidget* pwdRow;
     GtkWidget* lengthRow;
     GtkWidget* upperRow;
@@ -249,6 +251,7 @@ static void freeEntryDialog(gpointer p){
     g_free(d->origApp);
     g_free(d->origId);
     g_free(d->origNote);
+    g_free(d->origLink);
     g_free(d->origTags);
     g_free(d->newApp);
     g_free(d->newId);
@@ -402,6 +405,7 @@ static void onEntrySave(EntryDialog* d){
     gtk_text_buffer_get_bounds(d->note,&start,&end);
     char* note = gtk_text_buffer_get_text(d->note,&start,&end,FALSE);
     g_strstrip(note);
+    char* link = strippedText(d->linkRow);
 
     g_free(d->newApp);
     g_free(d->newId);
@@ -426,6 +430,9 @@ static void onEntrySave(EntryDialog* d){
         if(note[0] != '\0'){
             p.note = note;
         }
+        if(link[0] != '\0'){
+            p.link = link;
+        }
         p.tags.items = NULL;
         if(tags->len > 0){
             p.tags.items = (char**)tags->pdata;
@@ -438,12 +445,13 @@ static void onEntrySave(EntryDialog* d){
         }
         changed = TRUE;
     }else{
-        // 1. Contenu (mot de passe, note, tags), sur l'entrée d'origine
-        if(hasPwd || bt_strcmp(note,d->origNote) != 0 || bt_strcmp(tagsText,d->origTags) != 0){
+        // 1. Contenu (mot de passe, lien, note, tags), sur l'entrée d'origine
+        if(hasPwd || bt_strcmp(note,d->origNote) != 0 || bt_strcmp(link,d->origLink) != 0 || bt_strcmp(tagsText,d->origTags) != 0){
             CShieldParams p = {0};
             p.app = d->origApp;
             p.id = d->origId;
             p.note = note;
+            p.link = link;
             if(tags->len > 0){
                 p.tags.items = (char**)tags->pdata;
             }else{
@@ -506,6 +514,7 @@ end:
     g_free(id);
     g_free(tagsText);
     g_free(note);
+    g_free(link);
     g_ptr_array_free(tags,TRUE);
 }
 
@@ -522,8 +531,10 @@ void cs_dialogEntry(const char* app,const char* id){
     d->nameGroup = adw_preferences_group_new();
     d->appRow = entryRow("Application");
     d->idRow = entryRow("ID");
+    d->linkRow = entryRow("Link (e.g. youtube.com)");
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(d->nameGroup),d->appRow);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(d->nameGroup),d->idRow);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(d->nameGroup),d->linkRow);
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page),ADW_PREFERENCES_GROUP(d->nameGroup));
 
     GtkWidget* pwdGroup = adw_preferences_group_new();
@@ -619,6 +630,11 @@ void cs_dialogEntry(const char* app,const char* id){
             }else{
                 d->origNote = g_strdup("");
             }
+            if(e.link != NULL){
+                d->origLink = g_strdup(e.link);
+            }else{
+                d->origLink = g_strdup("");
+            }
             GPtrArray* tags = g_ptr_array_new();
             for(size_t i=0;i<e.nbOfTags;i++){
                 g_ptr_array_add(tags,e.tags[i]);
@@ -627,11 +643,13 @@ void cs_dialogEntry(const char* app,const char* id){
             g_ptr_array_free(tags,TRUE);
         }else{
             d->origNote = g_strdup("");
+            d->origLink = g_strdup("");
             d->origTags = g_strdup("");
         }
         bt_freeCShieldEntry(&e);
         gtk_editable_set_text(GTK_EDITABLE(d->tagsRow),d->origTags);
         gtk_text_buffer_set_text(d->note,d->origNote,-1);
+        gtk_editable_set_text(GTK_EDITABLE(d->linkRow),d->origLink);
 
         CShieldEntry* entries = NULL;
         size_t n = 0;

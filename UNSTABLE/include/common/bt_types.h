@@ -33,7 +33,7 @@ typedef struct{
 #define TAGS_ADD     2      // --add-tags    : ajoute aux tags existants
 #define TAGS_REMOVE  3      // --remove-tags : retire des tags existants
 
-// À libérer avec bt_freeCShieldParams : pwd (effacé avant), vault, tags et searchedWords. app, id, note, newAppName
+// À libérer avec bt_freeCShieldParams : pwd (effacé avant), vault, tags et searchedWords. app, id, note, link, newAppName
 // et newIDName pointent dans argv (rien à libérer).
 typedef struct {
     char* vault;
@@ -41,6 +41,7 @@ typedef struct {
     char* id;
     char* pwd;
     char* note;
+    char* link;
     CShieldTermList tags;
     char* newAppName;
     char* newIDName;
@@ -58,6 +59,7 @@ typedef struct{
     char* id;
     char* pwd;
     char* note;
+    char* link;
     char** tags;
     size_t nbOfTags;
     char* created;

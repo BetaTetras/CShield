@@ -298,6 +298,26 @@ int modEntry(JsonValue *vaultRoot,const CShieldParams* entry,size_t* indexBadTag
                 freeValue(&selectedObject->listeOfPair[indexNote].value);
                 selectedObject->listeOfPair[indexNote].value = note_v;
             }
+            if(entry->link != NULL){
+                JsonValue link_v;
+                if(newJsonString(&link_v,entry->link)){
+                    LOG_ERROR("newJsonValue failed (newJsonString(&link_v,entry->link))");
+                    return 1;
+                }
+                size_t indexLink = getIndexFromObjectWithKey(selectedObject,"link");
+                if(indexLink == (size_t)-1){
+                    // Entrée d'avant la 0.5 : elle n'a pas encore de lien, on l'ajoute à la fin
+                    state = addToObject(selectedObject,"link",link_v,selectedObject->nbOfElement);
+                    freeValue(&link_v);
+                    if(state == 1){
+                        LOG_ERROR("Adding a new value in an object failed (addToObject)");
+                        return 1;
+                    }
+                }else{
+                    freeValue(&selectedObject->listeOfPair[indexLink].value);
+                    selectedObject->listeOfPair[indexLink].value = link_v;
+                }
+            }
             if(entry->newPassword == 1){
                 state = modPassword(selectedObject,entry->pwd);
                 if(state == 1){
@@ -482,8 +502,8 @@ int modPassword(JsonObject *obj,char* newPassword){
     return 0;
 }
 
-// Remplit les champs de e à partir de entries (la valeur JSON d'une entrée : password, note, tags, created_at, updated_at) :
-// pwd (seulement si show == 1, sinon il reste NULL), note, tags + nbOfTags, created et updated sont des copies à libérer par l'appelant.
+// Remplit les champs de e à partir de entries (la valeur JSON d'une entrée : password, note, link, tags, created_at, updated_at) :
+// pwd (seulement si show == 1, sinon il reste NULL), note, link (NULL s'il n'y en a pas), tags + nbOfTags, created et updated sont des copies à libérer par l'appelant.
 // e doit être à zéro avant l'appel, et app / id ne sont PAS remplis ici : l'appelant les copie après (sinon ils seraient libérés avec le reste en cas d'erreur).
 // Renvoie 0 si tout est copié, 1 en cas d'erreur (paramètre invalide, vault altéré, mémoire...) : e est alors remis à zéro, il n'y a rien à libérer.
 int getEntry(JsonValue entries,CShieldEntry *e,int show){
@@ -502,7 +522,7 @@ int getEntry(JsonValue entries,CShieldEntry *e,int show){
             LOG_ERROR("JSON of the vault altered - 'password' is not found in entry object");
             nukeString(e->pwd,bt_strlen(e->pwd));
             bt_deepFree(e->nbOfTags,(void**)e->tags);
-            bt_multiFree(6,e->app,e->id,e->pwd,e->note,e->created,e->updated);
+            bt_multiFree(7,e->app,e->id,e->pwd,e->note,e->link,e->created,e->updated);
             *e = (CShieldEntry){0};
             return 1;
         }
@@ -510,7 +530,7 @@ int getEntry(JsonValue entries,CShieldEntry *e,int show){
             LOG_ERROR("Decoding of a string failed (unescapeString)");
             nukeString(e->pwd,bt_strlen(e->pwd));
             bt_deepFree(e->nbOfTags,(void**)e->tags);
-            bt_multiFree(6,e->app,e->id,e->pwd,e->note,e->created,e->updated);
+            bt_multiFree(7,e->app,e->id,e->pwd,e->note,e->link,e->created,e->updated);
             *e = (CShieldEntry){0};
             return 1;
         }
@@ -520,7 +540,7 @@ int getEntry(JsonValue entries,CShieldEntry *e,int show){
         LOG_ERROR("JSON of the vault altered - 'note' is not found in entry object");
         nukeString(e->pwd,bt_strlen(e->pwd));
         bt_deepFree(e->nbOfTags,(void**)e->tags);
-        bt_multiFree(6,e->app,e->id,e->pwd,e->note,e->created,e->updated);
+        bt_multiFree(7,e->app,e->id,e->pwd,e->note,e->link,e->created,e->updated);
         *e = (CShieldEntry){0};
         return 1;
     }
@@ -528,16 +548,28 @@ int getEntry(JsonValue entries,CShieldEntry *e,int show){
         LOG_ERROR("Decoding of a string failed (unescapeString)");
         nukeString(e->pwd,bt_strlen(e->pwd));
         bt_deepFree(e->nbOfTags,(void**)e->tags);
-        bt_multiFree(6,e->app,e->id,e->pwd,e->note,e->created,e->updated);
+        bt_multiFree(7,e->app,e->id,e->pwd,e->note,e->link,e->created,e->updated);
         *e = (CShieldEntry){0};
         return 1;
+    }
+    // Une entrée d'avant la 0.5 n'a pas de lien : e->link reste NULL, ce n'est pas une erreur
+    size_t indexLink = getIndexFromObjectWithKey(entries.value.object,"link");
+    if(indexLink != (size_t)-1){
+        if(unescapeString(&e->link,entries.value.object->listeOfPair[indexLink].value.value.string)){
+            LOG_ERROR("Decoding of a string failed (unescapeString)");
+            nukeString(e->pwd,bt_strlen(e->pwd));
+            bt_deepFree(e->nbOfTags,(void**)e->tags);
+            bt_multiFree(7,e->app,e->id,e->pwd,e->note,e->link,e->created,e->updated);
+            *e = (CShieldEntry){0};
+            return 1;
+        }
     }
     size_t indexTags = getIndexFromObjectWithKey(entries.value.object,"tags");
     if(indexTags == (size_t)-1){
         LOG_ERROR("JSON of the vault altered - 'tags' is not found in entry object");
         nukeString(e->pwd,bt_strlen(e->pwd));
         bt_deepFree(e->nbOfTags,(void**)e->tags);
-        bt_multiFree(6,e->app,e->id,e->pwd,e->note,e->created,e->updated);
+        bt_multiFree(7,e->app,e->id,e->pwd,e->note,e->link,e->created,e->updated);
         *e = (CShieldEntry){0};
         return 1;
     }
@@ -548,7 +580,7 @@ int getEntry(JsonValue entries,CShieldEntry *e,int show){
         LOG_ERROR("Error while allocating memory (e->tags = calloc)");
         nukeString(e->pwd,bt_strlen(e->pwd));
         bt_deepFree(e->nbOfTags,(void**)e->tags);
-        bt_multiFree(6,e->app,e->id,e->pwd,e->note,e->created,e->updated);
+        bt_multiFree(7,e->app,e->id,e->pwd,e->note,e->link,e->created,e->updated);
         *e = (CShieldEntry){0};
         return 1;
     }
@@ -557,7 +589,7 @@ int getEntry(JsonValue entries,CShieldEntry *e,int show){
             LOG_ERROR("Decoding of a string failed (unescapeString)");
             nukeString(e->pwd,bt_strlen(e->pwd));
             bt_deepFree(e->nbOfTags,(void**)e->tags);
-            bt_multiFree(6,e->app,e->id,e->pwd,e->note,e->created,e->updated);
+            bt_multiFree(7,e->app,e->id,e->pwd,e->note,e->link,e->created,e->updated);
             *e = (CShieldEntry){0};
             return 1;
         }
@@ -567,7 +599,7 @@ int getEntry(JsonValue entries,CShieldEntry *e,int show){
         LOG_ERROR("JSON of the vault altered - 'created_at' is not found in entry object");
         nukeString(e->pwd,bt_strlen(e->pwd));
         bt_deepFree(e->nbOfTags,(void**)e->tags);
-        bt_multiFree(6,e->app,e->id,e->pwd,e->note,e->created,e->updated);
+        bt_multiFree(7,e->app,e->id,e->pwd,e->note,e->link,e->created,e->updated);
         *e = (CShieldEntry){0};
         return 1;
     }
@@ -575,7 +607,7 @@ int getEntry(JsonValue entries,CShieldEntry *e,int show){
         LOG_ERROR("Copy of a string failed (bt_strcpy)");
         nukeString(e->pwd,bt_strlen(e->pwd));
         bt_deepFree(e->nbOfTags,(void**)e->tags);
-        bt_multiFree(6,e->app,e->id,e->pwd,e->note,e->created,e->updated);
+        bt_multiFree(7,e->app,e->id,e->pwd,e->note,e->link,e->created,e->updated);
         *e = (CShieldEntry){0};
         return 1;
     }
@@ -584,7 +616,7 @@ int getEntry(JsonValue entries,CShieldEntry *e,int show){
         LOG_ERROR("JSON of the vault altered - 'updated_at' is not found in entry object");
         nukeString(e->pwd,bt_strlen(e->pwd));
         bt_deepFree(e->nbOfTags,(void**)e->tags);
-        bt_multiFree(6,e->app,e->id,e->pwd,e->note,e->created,e->updated);
+        bt_multiFree(7,e->app,e->id,e->pwd,e->note,e->link,e->created,e->updated);
         *e = (CShieldEntry){0};
         return 1;
     }
@@ -592,7 +624,7 @@ int getEntry(JsonValue entries,CShieldEntry *e,int show){
         LOG_ERROR("Copy of a string failed (bt_strcpy)");
         nukeString(e->pwd,bt_strlen(e->pwd));
         bt_deepFree(e->nbOfTags,(void**)e->tags);
-        bt_multiFree(6,e->app,e->id,e->pwd,e->note,e->created,e->updated);
+        bt_multiFree(7,e->app,e->id,e->pwd,e->note,e->link,e->created,e->updated);
         *e = (CShieldEntry){0};
         return 1;
     }
@@ -660,7 +692,7 @@ int getAllFromApp(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,co
             for(size_t j=0;j<=i;j++){
                 nukeString((*e)[j].pwd,bt_strlen((*e)[j].pwd));
                 bt_deepFree((*e)[j].nbOfTags,(void**)(*e)[j].tags);
-                bt_multiFree(6,(*e)[j].app,(*e)[j].id,(*e)[j].pwd,(*e)[j].note,(*e)[j].created,(*e)[j].updated);
+                bt_multiFree(7,(*e)[j].app,(*e)[j].id,(*e)[j].pwd,(*e)[j].note,(*e)[j].link,(*e)[j].created,(*e)[j].updated);
             }
             free(*e);
             *e = NULL;
@@ -672,7 +704,7 @@ int getAllFromApp(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,co
             for(size_t j=0;j<=i;j++){
                 nukeString((*e)[j].pwd,bt_strlen((*e)[j].pwd));
                 bt_deepFree((*e)[j].nbOfTags,(void**)(*e)[j].tags);
-                bt_multiFree(6,(*e)[j].app,(*e)[j].id,(*e)[j].pwd,(*e)[j].note,(*e)[j].created,(*e)[j].updated);
+                bt_multiFree(7,(*e)[j].app,(*e)[j].id,(*e)[j].pwd,(*e)[j].note,(*e)[j].link,(*e)[j].created,(*e)[j].updated);
             }
             free(*e);
             *e = NULL;
@@ -683,7 +715,7 @@ int getAllFromApp(JsonValue* vaultRoot,CShieldEntry** e,size_t* numberOfEntry,co
             for(size_t j=0;j<=i;j++){
                 nukeString((*e)[j].pwd,bt_strlen((*e)[j].pwd));
                 bt_deepFree((*e)[j].nbOfTags,(void**)(*e)[j].tags);
-                bt_multiFree(6,(*e)[j].app,(*e)[j].id,(*e)[j].pwd,(*e)[j].note,(*e)[j].created,(*e)[j].updated);
+                bt_multiFree(7,(*e)[j].app,(*e)[j].id,(*e)[j].pwd,(*e)[j].note,(*e)[j].link,(*e)[j].created,(*e)[j].updated);
             }
             free(*e);
             *e = NULL;
@@ -755,7 +787,7 @@ int getSingleEntry(JsonValue* vaultRoot,CShieldEntry* e,const CShieldParams* p){
         LOG_ERROR("Copy of a string failed (bt_strcpy)");
         nukeString(e->pwd,bt_strlen(e->pwd));
         bt_deepFree(e->nbOfTags,(void**)e->tags);
-        bt_multiFree(6,e->app,e->id,e->pwd,e->note,e->created,e->updated);
+        bt_multiFree(7,e->app,e->id,e->pwd,e->note,e->link,e->created,e->updated);
         *e = (CShieldEntry){0};
         return 1;
     }
@@ -763,7 +795,7 @@ int getSingleEntry(JsonValue* vaultRoot,CShieldEntry* e,const CShieldParams* p){
         LOG_ERROR("Copy of a string failed (bt_strcpy)");
         nukeString(e->pwd,bt_strlen(e->pwd));
         bt_deepFree(e->nbOfTags,(void**)e->tags);
-        bt_multiFree(6,e->app,e->id,e->pwd,e->note,e->created,e->updated);
+        bt_multiFree(7,e->app,e->id,e->pwd,e->note,e->link,e->created,e->updated);
         *e = (CShieldEntry){0};
         return 1;
     }
@@ -1424,6 +1456,7 @@ int isOneWordMatching(char** listeOfWord,size_t nbOfWord,CShieldEntry entry,char
     int inApp = 0;
     int inId = 0;
     int inNote = 0;
+    int inLink = 0;
     int inTags = 0;
     size_t numberOfFounded = 0;
     for(size_t i=0;i<nbOfWord;i++){
@@ -1438,6 +1471,10 @@ int isOneWordMatching(char** listeOfWord,size_t nbOfWord,CShieldEntry entry,char
         }
         if(bt_strii(entry.note,listeOfWord[i]) == 1){
             inNote = 1;
+            founded = 1;
+        }
+        if(bt_strii(entry.link,listeOfWord[i]) == 1){
+            inLink = 1;
             founded = 1;
         }
         for(size_t j=0;j<entry.nbOfTags;j++){
@@ -1459,8 +1496,8 @@ int isOneWordMatching(char** listeOfWord,size_t nbOfWord,CShieldEntry entry,char
         return 0;
     }
 
-    // "app, id, note, tags" = 19 caractères au maximum
-    char src_str[24] = "";
+    // "app, id, note, link, tags" = 25 caractères au maximum
+    char src_str[32] = "";
     size_t len = 0;
     const char* sep = "";       // devient ", " dès qu'un premier champ est écrit
     if(inApp){
@@ -1473,6 +1510,10 @@ int isOneWordMatching(char** listeOfWord,size_t nbOfWord,CShieldEntry entry,char
     }
     if(inNote){
         len += (size_t)snprintf(src_str + len,sizeof(src_str) - len,"%snote",sep);
+        sep = ", ";
+    }
+    if(inLink){
+        len += (size_t)snprintf(src_str + len,sizeof(src_str) - len,"%slink",sep);
         sep = ", ";
     }
     if(inTags){
@@ -1498,6 +1539,7 @@ int generateNewBlankEntry(JsonObject* objDest){
 
     JsonValue password_v = initJsonValue(JSON_STRING);
     JsonValue note_v = initJsonValue(JSON_STRING);
+    JsonValue link_v = initJsonValue(JSON_STRING);
     JsonValue tags_v = initJsonValue(JSON_ARRAY);
     if(newJsonArray(&tags_v)){
         LOG_ERROR("Creation of an array failed (newJsonArray)");
@@ -1514,15 +1556,16 @@ int generateNewBlankEntry(JsonObject* objDest){
 
     password_v.value.string = emptyString();
     note_v.value.string = emptyString();
-    if(password_v.value.string == NULL || note_v.value.string == NULL){
-        bt_multiFreeValue(6,&password_v,&note_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
+    link_v.value.string = emptyString();
+    if(password_v.value.string == NULL || note_v.value.string == NULL || link_v.value.string == NULL){
+        bt_multiFreeValue(7,&password_v,&note_v,&link_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
         LOG_ERROR("Error while allocating memory (emptyString)");
         return 1;
     }
 
     char* creationTime = NULL;
     if(getTime(&creationTime)){
-        bt_multiFreeValue(6,&password_v,&note_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
+        bt_multiFreeValue(7,&password_v,&note_v,&link_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
         LOG_ERROR("Impossible to fetch current time (getTime)");
         return 1;
     }
@@ -1530,7 +1573,7 @@ int generateNewBlankEntry(JsonObject* objDest){
 
     char* updateTime = NULL;
     if(getTime(&updateTime)){
-        bt_multiFreeValue(6,&password_v,&note_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
+        bt_multiFreeValue(7,&password_v,&note_v,&link_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
         LOG_ERROR("Impossible to fetch current time (getTime)");
         return 1;
     }
@@ -1538,36 +1581,41 @@ int generateNewBlankEntry(JsonObject* objDest){
 
 
     if(addToObject(objDest,"password",password_v,0)){
-        bt_multiFreeValue(6,&password_v,&note_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
+        bt_multiFreeValue(7,&password_v,&note_v,&link_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
         LOG_ERROR("Adding a new value in an object failed (addToObject)");
         return 1;
     }
     if(addToObject(objDest,"note",note_v,1)){
-        bt_multiFreeValue(6,&password_v,&note_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
+        bt_multiFreeValue(7,&password_v,&note_v,&link_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
         LOG_ERROR("Adding a new value in an object failed (addToObject)");
         return 1;
     }
-    if(addToObject(objDest,"tags",tags_v,2)){
-        bt_multiFreeValue(6,&password_v,&note_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
+    if(addToObject(objDest,"link",link_v,2)){
+        bt_multiFreeValue(7,&password_v,&note_v,&link_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
         LOG_ERROR("Adding a new value in an object failed (addToObject)");
         return 1;
     }
-    if(addToObject(objDest,"password_history",password_history_v,3)){
-        bt_multiFreeValue(6,&password_v,&note_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
+    if(addToObject(objDest,"tags",tags_v,3)){
+        bt_multiFreeValue(7,&password_v,&note_v,&link_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
         LOG_ERROR("Adding a new value in an object failed (addToObject)");
         return 1;
     }
-    if(addToObject(objDest,"created_at",created_at_v,4)){
-        bt_multiFreeValue(6,&password_v,&note_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
+    if(addToObject(objDest,"password_history",password_history_v,4)){
+        bt_multiFreeValue(7,&password_v,&note_v,&link_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
         LOG_ERROR("Adding a new value in an object failed (addToObject)");
         return 1;
     }
-    if(addToObject(objDest,"updated_at",updated_at_v,5)){
-        bt_multiFreeValue(6,&password_v,&note_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
+    if(addToObject(objDest,"created_at",created_at_v,5)){
+        bt_multiFreeValue(7,&password_v,&note_v,&link_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
         LOG_ERROR("Adding a new value in an object failed (addToObject)");
         return 1;
     }
-    bt_multiFreeValue(6,&password_v,&note_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
+    if(addToObject(objDest,"updated_at",updated_at_v,6)){
+        bt_multiFreeValue(7,&password_v,&note_v,&link_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
+        LOG_ERROR("Adding a new value in an object failed (addToObject)");
+        return 1;
+    }
+    bt_multiFreeValue(7,&password_v,&note_v,&link_v,&tags_v,&password_history_v,&created_at_v,&updated_at_v);
     return 0;
 }
 
@@ -1602,6 +1650,21 @@ int fillUpWithEntry(JsonObject* obj,const CShieldParams* entry){
         }
         freeValue(&obj->listeOfPair[indexNote].value);
         obj->listeOfPair[indexNote].value = note_v;
+    }
+
+    if(entry->link != NULL){
+        size_t indexLink = getIndexFromObjectWithKey(obj,"link");
+        if(indexLink == (size_t)-1){
+            LOG_ERROR("JSON altered or corrupted, key 'link' not found");
+            return 1;
+        }
+        JsonValue link_v;
+        if(newJsonString(&link_v,entry->link)){
+            LOG_ERROR("newJsonValue failed (newJsonString(&link_v,entry->link))");
+            return 1;
+        }
+        freeValue(&obj->listeOfPair[indexLink].value);
+        obj->listeOfPair[indexLink].value = link_v;
     }
 
     if(entry->tags.items != NULL){

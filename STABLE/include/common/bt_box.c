@@ -17,7 +17,7 @@
 
 ///////////////////////////// Boîtes d'affichage de shw (bt_boxSingleEntry, bt_boxMultiEntry, bt_boxTagsMatching, bt_boxWordMatching)
 
-#define BOX_MAX_COLS      6
+#define BOX_MAX_COLS      7
 #define BOX_MIN_COL       6      // largeur en dessous de laquelle on ne réduit pas une colonne
 #define BOX_DEFAULT_TERM  80
 #define BOX_BULLETS       bt_sym("••••••••","********")
@@ -40,8 +40,9 @@ static const BoxRgb BOX_SUBTITLE = {170,176,190};
 static const BoxRgb BOX_ID       = {200,206,220};
 
 // Fiche : dégradé chaud de l'ambre au mauve, une teinte par ligne (la valeur est la même teinte, un peu plus sombre)
-static const BoxRgb BOX_FICHE_LABEL[5] = {
+static const BoxRgb BOX_FICHE_LABEL[6] = {
     {255,190,100},   // Password : ambre
+    {253,178,105},   // Link : miel
     {250,165,110},   // Tags : abricot
     {240,140,120},   // Note : corail
     {230,125,140},   // Created : rose
@@ -52,6 +53,7 @@ typedef enum {
     BOX_COL_APP,
     BOX_COL_ID,
     BOX_COL_PWD,
+    BOX_COL_LINK,
     BOX_COL_TAGS,
     BOX_COL_UPDATED,
     BOX_COL_MATCH
@@ -520,14 +522,14 @@ int bt_boxSingleEntry(const CShieldEntry* entry,int show){
     initConsole();
     show = (show != 0);
 
-    BoxRgb label[5];
-    BoxRgb value[5];
-    for(size_t i=0;i<5;i++){
+    BoxRgb label[6];
+    BoxRgb value[6];
+    for(size_t i=0;i<6;i++){
         label[i] = BOX_FICHE_LABEL[i];
         value[i] = boxScale(BOX_FICHE_LABEL[i],86);
     }
 
-    // Largeur de la colonne des valeurs : le plus large entre dates, mot de passe et titre, sans dépasser le terminal.
+    // Largeur de la colonne des valeurs : le plus large entre dates, mot de passe, lien et titre, sans dépasser le terminal.
     // Les tags et la note ne comptent pas : ils passent à la ligne.
     size_t appW = boxCols(entry->app);
     size_t idW = boxCols(entry->id);
@@ -537,6 +539,7 @@ int bt_boxSingleEntry(const CShieldEntry* entry,int show){
     }else{
         boxWiden(&valueW,BOX_HINT_COLS);
     }
+    boxWiden(&valueW,boxCols(entry->link));
     size_t need = appW + 3 + idW;          // "app › id" tient dans valueW + 11 colonnes
     if(need > 11){
         boxWiden(&valueW,need - 11);
@@ -605,21 +608,42 @@ int bt_boxSingleEntry(const CShieldEntry* entry,int show){
         }
     }
 
+    // Link : coupé net toutes les valueW colonnes (jamais tronqué, pour pouvoir le copier)
+    if(entry->link == NULL || entry->link[0] == '\0'){
+        boxFicheLine("Link",label[1],value[1],"-",valueW);
+    }else{
+        const char* link = entry->link;
+        int firstLine = 1;
+        do{
+            if(firstLine){
+                boxFicheStart("Link",label[1]);
+            }else{
+                boxFicheStart("",label[1]);
+            }
+            boxFg(value[1],0);
+            size_t n = boxPutClip(link,valueW);
+            link = boxSkipChars(link,n);
+            boxPutSpaces(valueW - n);
+            boxRowEnd();
+            firstLine = 0;
+        }while(*link != '\0');
+    }
+
     // Tags : séparés par ", ", à la ligne dès que le suivant ne tient plus (virgule en fin de ligne).
     // Un tag plus large que la colonne est coupé et sa suite passe à la ligne suivante.
     if(entry->tags == NULL || entry->nbOfTags == 0){
-        boxFicheLine("Tags",label[1],value[1],"-",valueW);
+        boxFicheLine("Tags",label[2],value[2],"-",valueW);
     }else{
         size_t nbLines = 0;
         size_t t = 0;                                  // tag en cours
         const char* rest = entry->tags[0];             // partie du tag pas encore affichée
         do{
             if(nbLines == 0){
-                boxFicheStart("Tags",label[1]);
+                boxFicheStart("Tags",label[2]);
             }else{
-                boxFicheStart("",label[1]);
+                boxFicheStart("",label[2]);
             }
-            boxFg(value[1],0);
+            boxFg(value[2],0);
             size_t w = 0;
             int cut = 0;
             while(t < entry->nbOfTags){
@@ -672,16 +696,16 @@ int bt_boxSingleEntry(const CShieldEntry* entry,int show){
         note++;
     }
     if(*note == '\0'){
-        boxFicheLine("Note",label[2],value[2],"-",valueW);
+        boxFicheLine("Note",label[3],value[3],"-",valueW);
     }else{
         int firstLine = 1;
         do{
             if(firstLine){
-                boxFicheStart("Note",label[2]);
+                boxFicheStart("Note",label[3]);
             }else{
-                boxFicheStart("",label[2]);
+                boxFicheStart("",label[3]);
             }
-            boxFg(value[2],0);
+            boxFg(value[3],0);
             boxPutWrapLine(&note,valueW);
             boxRowEnd();
             firstLine = 0;
@@ -691,9 +715,9 @@ int bt_boxSingleEntry(const CShieldEntry* entry,int show){
     // Dates + bas
     char date[24];
     boxFormatDate(entry->created,1,date,sizeof(date));
-    boxFicheLine("Created",label[3],value[3],date,valueW);
+    boxFicheLine("Created",label[4],value[4],date,valueW);
     boxFormatDate(entry->updated,1,date,sizeof(date));
-    boxFicheLine("Updated",label[4],value[4],date,valueW);
+    boxFicheLine("Updated",label[5],value[5],date,valueW);
     boxFicheRule("└","┴","┘",valueW);
     return 0;
 }
@@ -732,6 +756,11 @@ static size_t boxCellCols(const BoxTable* t,const BoxColumn* c,const CShieldEntr
                 return boxCols(e->pwd);
             }
             return BOX_BULLETS_COLS;
+        case BOX_COL_LINK:
+            if(e->link != NULL && e->link[0] != '\0'){
+                return boxCols(e->link);
+            }
+            return 1;
         case BOX_COL_TAGS:
             return boxTagsCols(e);
         case BOX_COL_UPDATED:
@@ -758,7 +787,7 @@ static void boxMeasure(BoxTable* t){
             }
         }
         c->w = w;
-        int shrinkable = (c->kind == BOX_COL_APP || c->kind == BOX_COL_ID || c->kind == BOX_COL_TAGS || c->kind == BOX_COL_MATCH);
+        int shrinkable = (c->kind == BOX_COL_APP || c->kind == BOX_COL_ID || c->kind == BOX_COL_LINK || c->kind == BOX_COL_TAGS || c->kind == BOX_COL_MATCH);
         size_t floorW = BOX_MIN_COL;
         boxWiden(&floorW,headerW);          // le plus grand des deux
         if(shrinkable && floorW < w){
@@ -795,9 +824,10 @@ static int boxShrinkToFit(BoxTable* t,size_t maxW){
     return 1;
 }
 
-static int boxDropPasswordColumn(BoxTable* t){
+// Retire la colonne kind du tableau. Renvoie 1 si elle y était, 0 sinon.
+static int boxDropColumn(BoxTable* t,BoxColKind kind){
     for(size_t k=0;k<t->nbOfCols;k++){
-        if(t->cols[k].kind == BOX_COL_PWD){
+        if(t->cols[k].kind == kind){
             for(size_t j=k;j+1<t->nbOfCols;j++){
                 t->cols[j] = t->cols[j + 1];
             }
@@ -859,6 +889,14 @@ static void boxPutRowCell(const BoxTable* t,const BoxColumn* c,const CShieldEntr
                 boxPutCell(e->pwd,c->w);
             }else{
                 boxPutCell(BOX_BULLETS,c->w);
+            }
+            break;
+        case BOX_COL_LINK:
+            boxFg(color,0);
+            if(e->link != NULL && e->link[0] != '\0'){
+                boxPutCell(e->link,c->w);
+            }else{
+                boxPutCell("-",c->w);
             }
             break;
         case BOX_COL_TAGS:
@@ -944,13 +982,29 @@ static void boxPutTableHead(BoxTable* t,const char* head,const char* tail,size_t
 }
 
 static void boxPrintTable(BoxTable* t){
+    // La colonne Link n'est là que si au moins une entrée a un lien
+    int hasLink = 0;
+    for(size_t i=0;i<t->nbOfEntries;i++){
+        if(t->entries[i].link != NULL && t->entries[i].link[0] != '\0'){
+            hasLink = 1;
+        }
+    }
+    if(!hasLink){
+        boxDropColumn(t,BOX_COL_LINK);
+    }
+
     boxMeasure(t);
     size_t maxW = boxMaxWidth();
     if(!boxShrinkToFit(t,maxW) && !t->show){
         // Toujours trop large : sans mot de passe en clair, la colonne Password ne sert à rien, on la retire
-        if(boxDropPasswordColumn(t)){
+        if(boxDropColumn(t,BOX_COL_PWD)){
             boxShrinkToFit(t,maxW);
         }
+    }
+    // Encore trop large : on retire aussi le lien (il reste visible dans la fiche de l'entrée)
+    if(boxTableWidth(t) > maxW && boxDropColumn(t,BOX_COL_LINK)){
+        boxMeasure(t);
+        boxShrinkToFit(t,maxW);
     }
     size_t avail = boxFitTitle(t,boxCols(t->head) + boxCols(t->tail),maxW);
     boxSetGradient(t,t->gradStart,t->gradEnd);
@@ -1032,6 +1086,7 @@ int bt_boxMultiEntry(const CShieldEntry* entries,size_t nbOfEntries,int show){
     t.show = (show != 0);
     boxAddColumn(&t,BOX_COL_ID,"ID");
     boxAddColumn(&t,BOX_COL_PWD,"Password");
+    boxAddColumn(&t,BOX_COL_LINK,"Link");
     boxAddColumn(&t,BOX_COL_TAGS,"Tags");
     boxAddColumn(&t,BOX_COL_UPDATED,"Updated");
     if(entries[0].app != NULL){
@@ -1066,6 +1121,7 @@ int bt_boxTagsMatching(const CShieldEntry* entries,size_t nbOfEntries,int show,c
     boxAddColumn(&t,BOX_COL_APP,"App");
     boxAddColumn(&t,BOX_COL_ID,"ID");
     boxAddColumn(&t,BOX_COL_PWD,"Password");
+    boxAddColumn(&t,BOX_COL_LINK,"Link");
     boxAddColumn(&t,BOX_COL_TAGS,"Tags");
     boxAddColumn(&t,BOX_COL_UPDATED,"Updated");
     boxSetCount(&t);
@@ -1095,6 +1151,7 @@ int bt_boxWordMatching(const CShieldEntry* entries,size_t nbOfEntries,int show,c
     boxAddColumn(&t,BOX_COL_APP,"App");
     boxAddColumn(&t,BOX_COL_ID,"ID");
     boxAddColumn(&t,BOX_COL_PWD,"Password");
+    boxAddColumn(&t,BOX_COL_LINK,"Link");
     boxAddColumn(&t,BOX_COL_TAGS,"Tags");
     boxAddColumn(&t,BOX_COL_UPDATED,"Updated");
     boxAddColumn(&t,BOX_COL_MATCH,"Match");

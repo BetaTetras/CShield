@@ -1,7 +1,7 @@
 // Écran principal (direction B) : trois colonnes.
 //   1. les apps du vault (ou celles qui ont un résultat de recherche), avec leur nombre d'identifiants
 //   2. les identifiants de l'app choisie
-//   3. la fiche de l'entrée : mot de passe, identifiant, tags, note, historique
+//   3. la fiche de l'entrée : mot de passe, identifiant, lien, tags, note, historique
 // Tout est relu depuis le vault ouvert (bt_api.h) à chaque changement : pas de copie des données à tenir à jour.
 // Les mots de passe ne sont lus (show = 1) qu'au moment de les copier ou de les afficher, puis effacés.
 
@@ -74,7 +74,7 @@ static void freeResults(void){
     G.nbOfResults = 0;
 }
 
-// Recherche les mots de la barre de recherche dans app, id, tags et note (tous les mots doivent être trouvés)
+// Recherche les mots de la barre de recherche dans app, id, lien, tags et note (tous les mots doivent être trouvés)
 /* Modes de recherche : les mots partout (shw --search) ou les tags (shw --tags), tous (--and) ou l'un d'eux (--or) */
 enum{ SEARCH_ALL_WORDS, SEARCH_ANY_WORD, SEARCH_ALL_TAGS, SEARCH_ANY_TAG };
 static GtkDropDown* searchMode = NULL;
@@ -485,6 +485,29 @@ static void onCopyId(void){
     }
 }
 
+static void onCopyLink(GtkButton* button,gpointer data){
+    (void)data;
+    cs_clipboardCopyPlain(g_object_get_data(G_OBJECT(button),"link"));
+    cs_toast("Link copied");
+}
+
+// Ouvre le lien dans le navigateur. Tout ce qui n'est pas http(s) reçoit "https://" devant :
+// "youtube.com" s'ouvre, et un lien vers un fichier ou un programme ne peut pas être lancé.
+static void onOpenLink(GtkButton* button,gpointer data){
+    (void)data;
+    const char* link = g_object_get_data(G_OBJECT(button),"link");
+    char* url = NULL;
+    if(g_ascii_strncasecmp(link,"http://",7) == 0 || g_ascii_strncasecmp(link,"https://",8) == 0){
+        url = g_strdup(link);
+    }else{
+        url = g_strconcat("https://",link,NULL);
+    }
+    GtkUriLauncher* launcher = gtk_uri_launcher_new(url);
+    gtk_uri_launcher_launch(launcher,GTK_WINDOW(G.window),NULL,NULL,NULL);
+    g_object_unref(launcher);
+    g_free(url);
+}
+
 static void onCopyHistory(GtkButton* button,gpointer data){
     (void)data;
     if(G.busy || G.session == NULL || G.selApp == NULL || G.selId == NULL){
@@ -585,7 +608,7 @@ static void showEmptyDetail(void){
                     "No entry has any of these tags. Try other tags, or search every field.");
             }
         }else{
-            adw_status_page_set_description(G.detailEmpty,"Search looks in applications, IDs, tags and notes. Try other words.");
+            adw_status_page_set_description(G.detailEmpty,"Search looks in applications, IDs, links, tags and notes. Try other words.");
         }
     }else{
         adw_status_page_set_icon_name(G.detailEmpty,"dialog-password-symbolic");
@@ -686,13 +709,25 @@ static void showDetail(void){
     gtk_box_append(GTK_BOX(box),card);
     G.revealed = FALSE;
 
-    // Identifiant, tags, note
+    // Identifiant, lien, tags, note
     GtkWidget* list = gtk_list_box_new();
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(list),GTK_SELECTION_NONE);
     gtk_widget_add_css_class(list,"boxed-list");
     GtkWidget* copyId = iconButton("edit-copy-symbolic","Copy the ID");
     g_signal_connect_swapped(copyId,"clicked",G_CALLBACK(onCopyId),NULL);
     gtk_list_box_append(GTK_LIST_BOX(list),fieldRow("ID",textLabel(G.selId),copyId));
+    if(e.link != NULL && e.link[0] != '\0'){
+        GtkWidget* openLink = iconButton("web-browser-symbolic","Open in the browser");
+        g_object_set_data_full(G_OBJECT(openLink),"link",g_strdup(e.link),g_free);
+        g_signal_connect(openLink,"clicked",G_CALLBACK(onOpenLink),NULL);
+        GtkWidget* copyLink = iconButton("edit-copy-symbolic","Copy the link");
+        g_object_set_data_full(G_OBJECT(copyLink),"link",g_strdup(e.link),g_free);
+        g_signal_connect(copyLink,"clicked",G_CALLBACK(onCopyLink),NULL);
+        GtkWidget* buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL,0);
+        gtk_box_append(GTK_BOX(buttons),openLink);
+        gtk_box_append(GTK_BOX(buttons),copyLink);
+        gtk_list_box_append(GTK_LIST_BOX(list),fieldRow("Link",textLabel(e.link),buttons));
+    }
     if(e.nbOfTags > 0){
         GtkWidget* tags = gtk_flow_box_new();
         gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(tags),GTK_SELECTION_NONE);

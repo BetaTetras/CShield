@@ -49,7 +49,7 @@ int removeEntry(JsonValue *vaultRoot,const CShieldParams* entry,int* numberOfEnt
 // Modifie dans vaultRoot l'entrée entry->app / entry->id. Une seule des trois actions est faite, par ordre de priorité :
 //   - entry->newAppName non NULL : renomme l'app entry->app (entry->id et le reste sont ignorés)
 //   - entry->newIDName non NULL  : renomme l'id entry->id dans l'app entry->app (le reste est ignoré)
-//   - sinon, change le contenu de l'entrée : note (entry->note), mot de passe (entry->newPassword == 1 et entry->pwd non NULL ;
+//   - sinon, change le contenu de l'entrée : note (entry->note), lien (entry->link), mot de passe (entry->newPassword == 1 et entry->pwd non NULL ;
 //     entry->pwd est effacé par modPassword), tags (entry->tags, selon entry->tagsMethod), et met à jour
 //     "updated_at". Les champs NULL ne sont pas touchés.
 //     entry->tagsMethod (utilisé seulement si entry->tags.items != NULL, toute autre valeur : les tags sont ignorés) :
@@ -64,8 +64,8 @@ int removeEntry(JsonValue *vaultRoot,const CShieldParams* entry,int* numberOfEnt
 //   3 API_NO_ID : l'id n'existe pas dans cette app
 //   4 API_APP_NAME_TAKEN : renommage d'app impossible : le nouveau nom (entry->newAppName) est déjà pris par une autre app (rien n'est modifié)
 //   5 API_ID_NAME_TAKEN : renommage d'id impossible : le nouveau nom (entry->newIDName) est déjà pris dans cette app (rien n'est modifié)
-//   6 API_NEW_PWD_EMPTY : le nouveau mot de passe est vide (la note a pu être modifiée avant : ne pas sauvegarder le vault)
-//   7 API_TAG_ALREADY_HERE : TAGS_ADD : un tag existe déjà (la note, le mot de passe et une partie des tags ont pu être modifiés avant :
+//   6 API_NEW_PWD_EMPTY : le nouveau mot de passe est vide (la note et le lien ont pu être modifiés avant : ne pas sauvegarder le vault)
+//   7 API_TAG_ALREADY_HERE : TAGS_ADD : un tag existe déjà (la note, le lien, le mot de passe et une partie des tags ont pu être modifiés avant :
 //       ne pas sauvegarder le vault). *indexBadTag = index de ce tag dans entry->tags.items
 //   8 API_TAG_NOT_HERE : TAGS_REMOVE : un tag n'existe pas (même remarque que pour 7). *indexBadTag = index de ce tag dans entry->tags.items
 // 2 à 8 ne sont pas des erreurs internes (rien n'est écrit dans error.log) : l'appelant doit les signaler à l'utilisateur.
@@ -106,10 +106,10 @@ int setVaultVersion(JsonValue* vaultRoot);
 int isOneTagsMatching(char** listeOfTags,size_t nbOfTags,char** listeOfSearchedTags,size_t nbOfSearchedTags,char logicalOperator);
 int isOneWordMatching(char** listeOfWord,size_t nbOfWord,CShieldEntry entry,char logicalOperator,char** whereItMatch);
 
-// Remplit objDest avec une entrée vide : password, note, tags, password_history, created_at et updated_at.
+// Remplit objDest avec une entrée vide : password, note, link, tags, password_history, created_at et updated_at.
 int generateNewBlankEntry(JsonObject* objDest);
 
-// Copie dans obj les champs de entry qui ne sont pas NULL (pwd, note, tags).
+// Copie dans obj les champs de entry qui ne sont pas NULL (pwd, note, link, tags).
 // obj doit venir de generateNewBlankEntry.
 // Renvoie 0 si tout est copié, 1 en cas d'erreur, 2 si entry->pwd est vide (le mot de passe est traité en premier : rien n'est alors modifié).
 int fillUpWithEntry(JsonObject* obj, const CShieldParams* entry);

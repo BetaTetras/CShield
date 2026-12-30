@@ -819,7 +819,14 @@ static int checkIntegrityEntry(JsonValue* entry,CShieldIntegrityRes* res){
     res->appConcerned = getKey(getParent(*entry));
     res->fieldConcerned = NULL;
     JsonObject* entry_obj = entry->value.object;
-    if(entry_obj->nbOfElement > 6){
+
+    // "link" date de la 0.5 : une entrée plus ancienne ne l'a pas
+    size_t max = 6;
+    size_t indexLink = getIndexFromObjectWithKey(entry_obj,"link");
+    if(indexLink != (size_t)-1){
+        max = 7;
+    }
+    if(entry_obj->nbOfElement > max){
         // Une entry a plus de valeurs que prévu (s'il en manque, la suite dit laquelle)
         res->integrityErrorMsg = "Too many values inside the entry";
         return 1;
@@ -834,6 +841,14 @@ static int checkIntegrityEntry(JsonValue* entry,CShieldIntegrityRes* res){
             return 1;
         }
         if(entry_obj->listeOfPair[indexor].value.type != JSON_STRING){
+            res->integrityErrorMsg = "The value is not a string";
+            return 1;
+        }
+    }
+
+    if(indexLink != (size_t)-1){
+        res->fieldConcerned = "link";
+        if(entry_obj->listeOfPair[indexLink].value.type != JSON_STRING){
             res->integrityErrorMsg = "The value is not a string";
             return 1;
         }

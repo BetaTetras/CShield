@@ -14,28 +14,29 @@
 //     sauf un mot de passe affiché (show = 1) qui n'est jamais coupé : il passe à la ligne dans la fiche, et dans les
 //     tableaux les autres colonnes sont réduites en premier.
 //   - Si un tableau ne tient toujours pas et que show vaut 0, la colonne Password est retirée.
+//   - La colonne Link n'est là que si une entrée a un lien ; elle est retirée en dernier si le tableau est encore trop large.
 //   - Les retours à la ligne, tabulations et autres caractères de contrôle d'un champ s'affichent comme des espaces
 //     (ils ne peuvent ni casser le cadre ni envoyer de séquence d'échappement au terminal).
-//   - Les champs lus sont ceux de CShieldEntry : app, id, pwd (seulement si show = 1), note, tags, updated, created et
+//   - Les champs lus sont ceux de CShieldEntry : app, id, pwd (seulement si show = 1), link, note, tags, updated, created et
 //     matchingSrc (boîte Word). Ils ne sont jamais modifiés ni copiés.
 //   - Les dates sont lues en UTC (comme dans le vault) et affichées en heure locale.
 //   - Limite connue : les caractères larges (CJK, emoji) comptent pour une colonne alors qu'ils en occupent deux.
 
-// Fiche d'une entrée (shw --app --id) : lignes Password, Tags, Note, Created, Updated. Dégradé chaud de ligne en ligne,
-// libellé plus clair que sa valeur. Tags et note passent à la ligne.
+// Fiche d'une entrée (shw --app --id) : lignes Password, Link, Tags, Note, Created, Updated. Dégradé chaud de ligne en ligne,
+// libellé plus clair que sa valeur. Lien, tags et note passent à la ligne.
 int bt_boxSingleEntry(const CShieldEntry* entry,int show);
 
-// Toutes les entrées d'une app (shw --app) : colonnes ID, Password, Tags, Updated. Dégradé froid de colonne en colonne,
+// Toutes les entrées d'une app (shw --app) : colonnes ID, Password, Link, Tags, Updated. Dégradé froid de colonne en colonne,
 // une ligne sur deux légèrement plus sombre. Le titre est le nom de l'app de la première entrée.
 // Avec nbOfEntries = 0, écrit un simple message (pas de boîte).
 int bt_boxMultiEntry(const CShieldEntry* entries,size_t nbOfEntries,int show);
 
-// Résultat de shw --tags : colonnes App, ID, Password, Tags, Updated. Dégradé vert menthe vers citron de colonne en
+// Résultat de shw --tags : colonnes App, ID, Password, Link, Tags, Updated. Dégradé vert menthe vers citron de colonne en
 // colonne, comme le tableau multi. tags / nbOfTags sont les tags cherchés, logicalOperator vaut '&' (tous) ou '|'
 // (au moins un) : ils servent seulement au titre « Tags: a AND b - 3 entries ».
 int bt_boxTagsMatching(const CShieldEntry* entries,size_t nbOfEntries,int show,char** tags,size_t nbOfTags,char logicalOperator);
 
-// Résultat de shw --search : colonnes App, ID, Password, Tags, Updated, Match. Dégradé violet vers magenta de colonne
+// Résultat de shw --search : colonnes App, ID, Password, Link, Tags, Updated, Match. Dégradé violet vers magenta de colonne
 // en colonne ; Match affiche entry.matchingSrc (par exemple « id, note »), « - » s'il est vide. words / nbOfWords
 // sont les mots cherchés, logicalOperator vaut '&' ou '|' (titre « Search: a OR b - 2 entries »).
 int bt_boxWordMatching(const CShieldEntry* entries,size_t nbOfEntries,int show,char** words,size_t nbOfWords,char logicalOperator);

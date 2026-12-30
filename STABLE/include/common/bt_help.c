@@ -151,11 +151,13 @@ int bt_printHelpCrt(void){
     printf_RGB(96,165,250,"  %-15s%-6s","--password","-p");printf_RGB(148,163,184,"Type the password (asked after, never in the command)");printf("\n");
     printf_RGB(96,165,250,"  %-15s%-6s","--tags","-t");printf_RGB(148,163,184,"One or more tags");printf("\n");
     printf_RGB(96,165,250,"  %-15s%-6s","--note","-n");printf_RGB(148,163,184,"Free note");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--link","-l");printf_RGB(148,163,184,"Website link (e.g. youtube.com)");printf("\n");
     printf_RGB(96,165,250,"  %-15s%-6s","--vault","-vlt");printf_RGB(148,163,184,"Vault to use (default: default_vault)");printf("\n");
     printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
     printf_RGB(148,163,184,"  Examples");printf("\n");
     printf_RGB(74,222,128,"  cshield crt --app Google --id main --password");printf("\n");
     printf_RGB(74,222,128,"  cshield crt --app Google --id main --tags mail perso --note \"phone 2FA\"");printf("\n");
+    printf_RGB(74,222,128,"  cshield crt --app Youtube --id main --link youtube.com");printf("\n");
     printf_RGB(74,222,128,"  cshield crt --vault pro --app Github --id work");printf("\n");
     return 0;
 }
@@ -171,6 +173,7 @@ int bt_printHelpMdf(void){
     printf_RGB(148,163,184,"  Change an entry (with --app and --id)");printf("\n");
     printf_RGB(96,165,250,"  %-15s%-6s","--password","-p");printf_RGB(148,163,184,"New password (asked after, old one kept in history)");printf("\n");
     printf_RGB(96,165,250,"  %-15s%-6s","--note","-n");printf_RGB(148,163,184,"Replace the note");printf("\n");
+    printf_RGB(96,165,250,"  %-15s%-6s","--link","-l");printf_RGB(148,163,184,"Replace the link");printf("\n");
     printf_RGB(96,165,250,"  %-15s%-6s","--tags","-t");printf_RGB(148,163,184,"Replace ALL the tags");printf("\n");
     printf_RGB(96,165,250,"  %-15s%-6s","--add-tags","-at");printf_RGB(148,163,184,"Add tags");printf("\n");
     printf_RGB(96,165,250,"  %-15s%-6s","--remove-tags","-rt");printf_RGB(148,163,184,"Remove tags");printf("\n");

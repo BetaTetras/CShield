@@ -90,6 +90,7 @@ Quand tu changes un mot de passe, l'ancien n'est pas perdu. `cshield shw --histo
 | **Aucun travail écrasé** : si la CLI modifie un coffre ouvert dans l'application, l'application refuse de l'écraser | `v0.3` |
 | [📝] *Entrées*                                                                   |             |
 | **Entrées par application et identifiant** (login, mail...), avec des **tags** et une **note** | `v0.1` |
+| **Lien** dans chaque entrée (`youtube.com`) avec `--link` : cherche-le, copie-le, ouvre-le dans le navigateur depuis l'interface | `v0.5` |
 | **Ajouter / modifier / supprimer** avec `crt`, `mdf`, `dlt` : mot de passe, note, tags, renommer une application ou un identifiant, supprimer une entrée ou une application entière | `v0.1` |
 | **Historique des mots de passe** : chaque ancien mot de passe est gardé avec sa date (`shw --history`) | `v0.1` |
 | [🔎] *Recherche & affichage*                                                     |             |
@@ -110,7 +111,7 @@ Quand tu changes un mot de passe, l'ancien n'est pas perdu. `cshield shw --histo
 | **Portable** : configuration, coffres et journaux sont à côté de l'exécutable    | `v0.1`      |
 | **CLI UNSTABLE sans dépendance** : C11 et le système seulement, avec [CSON](https://github.com/BetaTetras/CSON) (JSON) et [AES-256-GCM](https://github.com/BetaTetras/AES-256-GCM) (chiffrement) en sous-modules | `v0.1` |
 | **Linux et Windows**, sur les deux versions                                      | `v0.1`      |
-| **183 tests automatiques** (`tests/test.c`), les mêmes pour STABLE et UNSTABLE   | `v0.5`      |
+| **184 tests automatiques** (`tests/test.c`), les mêmes pour STABLE et UNSTABLE   | `v0.5`      |
 | **Installateur Windows** (`v0.3`) et **archive Linux** avec `install.sh` (`v0.4`), sans droits administrateur | `v0.4` |
 | **Compilation optimisée et durcie** (`-O3`, LTO, protection de la pile, `_FORTIFY_SOURCE`, PIE et RELRO sous Linux), aucun avertissement avec les options strictes | `v0.2` |
 
