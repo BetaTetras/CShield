@@ -6,7 +6,7 @@
 ; La désinstallation ne supprime que les fichiers installés : vaults, log et .config restent sur le disque.
 
 #ifndef AppVersion
-  #define AppVersion "0.4"
+  #define AppVersion "0.5"
 #endif
 ; STABLE et UNSTABLE ont chacune leur AppId, leur dossier et leurs raccourcis : elles s'installent côte à côte
 #define Edition "STABLE"

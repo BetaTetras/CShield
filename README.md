@@ -1,7 +1,7 @@
 # 🛡️ | CShield
 ![Badge Language](https://img.shields.io/badge/Language%20:-C-blue?style=plastic)
 ![Badge License](https://img.shields.io/badge/License%20:-MIT-darkblue?style=plastic)
-![Badge Version](https://img.shields.io/badge/Version%20:-v0.4-lime?style=plastic)
+![Badge Version](https://img.shields.io/badge/Version%20:-v0.5-lime?style=plastic)
 ![Badge OS](https://img.shields.io/badge/OS%20:-LINUX%20%7C%20WINDOWS-blue?style=plastic)
 ![Badge Status](https://img.shields.io/badge/Status%20%3A-Beta-orange?style=plastic)
 
@@ -11,11 +11,11 @@
 
 **CShield** is a password manager written in C, with a desktop app and a command line: your passwords are stored in encrypted vaults on your own machine, with no cloud and no account.
 
-**[⬇️ Télécharger la dernière version](https://github.com/BetaTetras/CShield/releases/latest)** pour Windows ou Linux
+**[⬇️ Download the latest version](https://github.com/BetaTetras/CShield/releases/latest)** for Windows or Linux
 
 https://github.com/user-attachments/assets/84a30e70-4228-4733-af8b-f2edbb00e592
 
-*Musique : [Nassau of Lyrailie](https://www.youtube.com/watch?v=ECkSkq0dRmo)*
+*Music: [Nassau of Lyrailie](https://www.youtube.com/watch?v=ECkSkq0dRmo)*
 
 ## 🔀 | STABLE or UNSTABLE?
 CShield comes in two versions. They do the same thing, pass the same tests and open the same vaults: only the libraries change.
@@ -32,13 +32,13 @@ CShield comes in two versions. They do the same thing, pass the same tests and o
 The files to download are in the [Releases](https://github.com/BetaTetras/CShield/releases). STABLE and UNSTABLE can be installed at the same time, each with its own vaults.
 
 ### Windows (10 / 11, 64-bit):
-Run `CShield-STABLE-0.4-WINDOWS.exe` and follow the steps. The installer is not signed: if Windows shows *"Windows protected your PC"*, click **More info**, then **Run anyway**.
+Run `CShield-STABLE-0.5-WINDOWS.exe` and follow the steps. The installer is not signed: if Windows shows *"Windows protected your PC"*, click **More info**, then **Run anyway**.
 
 ### Linux:
 You need GTK 4 and libadwaita 1.5 or newer: Debian 13, Ubuntu 24.04 or more recent.
 ```sh
-tar xf CShield-STABLE-0.4-LINUX.tar.gz
-cd CShield-STABLE-0.4-linux
+tar xf CShield-STABLE-0.5-LINUX.tar.gz
+cd CShield-STABLE-0.5-linux
 ./install.sh
 ```
 CShield is added to the applications menu, and the `cshield` command to the terminal (`cshield-unstable` for UNSTABLE).
@@ -59,6 +59,8 @@ In both cases, **your vaults are never deleted**.
 - 🔎 **Search** by tags or by words, everywhere
 - 🕓 **Password history**: every old password is kept with its date
 - 🎲 **Password generator**: length and characters of your choice
+- 💪 **Password strength**: a bar goes from weak to extreme while you type
+- 🗂️ **Automatic backups**: one copy a day of each vault, restored in a few clicks
 - 🐧 **Linux and Windows**, with no administrator rights needed
 
 When you change a password, the old one is not lost. `cshield shw --history` shows each one, with its date and how long it was used:
@@ -78,6 +80,8 @@ When you change a password, the old one is not lost. `cshield shw --history` sho
 | **Export / import**: `decrypt` writes a vault as JSON, `encrypt` creates a vault from a JSON file (`-e` erases the JSON, `-r` replaces an existing vault) | `v0.1` |
 | **Compatible vaults**: a vault made by an older version opens; a vault made by a newer version is refused with a clear message | `v0.2` |
 | **Two compatible versions**: a vault made by STABLE opens in UNSTABLE, and the other way around | `v0.4` |
+| **Automatic backups**: when a vault that changed is opened, once a day at most. The last 5 are kept by default (0 to 100), still encrypted. `backups` lists them, `restore` brings one back | `v0.5` |
+| **Safe against power cuts**: a vault and the configuration are fully written to the disk before they replace the old file | `v0.5` |
 | [🖥️] *Desktop app*                                                               |             |
 | **App** made with GTK 4 + libadwaita: applications, IDs and details in three columns, light, dark or system theme | `v0.3` |
 | **Everything the CLI does**: vaults, entries, search, generator, logs and configuration | `v0.3` |
@@ -94,6 +98,7 @@ When you change a password, the old one is not lost. `cshield shw --history` sho
 | **Fancy display** (colors, Unicode tables) or **simple display** (plain ASCII, for old terminals) | `v0.1` |
 | [🛠️] *Tools*                                                                     |             |
 | **Password generator** `gen`: length and character sets (A-Z, a-z, 0-9, symbols) | `v0.1`      |
+| **Password strength**: weak, medium, strong or extreme. A common password is always weak, and repetitions and sequences (`abcd`) do not count | `v0.5` |
 | **Configuration** from the command line with `config`, shown with `--info`      | `v0.1`      |
 | **Action log** (optional) and **error log**, read with `log` and its filters (`--type`, `--length`, `--since`, `--vault`, `--action`) | `v0.1` |
 | **Detailed help** for every command: `cshield <command> --help`                 | `v0.1`      |
@@ -105,7 +110,7 @@ When you change a password, the old one is not lost. `cshield shw --history` sho
 | **Portable**: configuration, vaults and logs live next to the executable         | `v0.1`      |
 | **UNSTABLE CLI with no dependency**: C11 and the system only, with [CSON](https://github.com/BetaTetras/CSON) (JSON) and [AES-256-GCM](https://github.com/BetaTetras/AES-256-GCM) (encryption) as submodules | `v0.1` |
 | **Linux and Windows**, for both versions                                         | `v0.1`      |
-| **167 automatic tests** (`tests/test.c`), the same for STABLE and UNSTABLE       | `v0.4`      |
+| **183 automatic tests** (`tests/test.c`), the same for STABLE and UNSTABLE       | `v0.5`      |
 | **Windows installer** (`v0.3`) and **Linux archive** with `install.sh` (`v0.4`), no administrator rights needed | `v0.4` |
 | **Optimized and hardened build** (`-O3`, LTO, stack protector, `_FORTIFY_SOURCE`, PIE and RELRO on Linux), no warning with strict options | `v0.2` |
 
@@ -156,6 +161,7 @@ With many entries, tags find the right ones quickly. For example, `cshield shw -
 | `password`                        | Change the master password of a vault                         |
 | `decrypt` / `encrypt`             | Write a vault as JSON / create a vault from a JSON file       |
 | `remove`, `rename`, `copy`        | Safe-erase, rename, copy a vault                              |
+| `backups` / `restore`             | List the backups of a vault / bring one back                  |
 | `gen` / `generate`                | Generate a password                                           |
 | `config`                          | Change the configuration                                      |
 | `log`                             | Read the action log or the error log                          |
@@ -168,6 +174,7 @@ The first launch creates everything next to the executable. The app and the CLI 
 |-------------------------|------------------------------------------------------------------------|
 | `.config/conf.json`     | The configuration (`cshield --info` to see it)                        |
 | `vaults/<name>.cshield` | The encrypted vaults                                                   |
+| `vaults/.backups/<name>/` | The backups of a vault, one file per day (`2026-12-30.cshield`)      |
 | `log/action.log`        | What was done on which vault, only if `log_action` is `true` (never any secret) |
 | `log/error.log`         | The internal errors                                                    |
 
@@ -180,6 +187,7 @@ The first launch creates everything next to the executable. The app and the CLI 
 | `--log_action_path`   | `log/action.log`       | File of the action log                            |
 | `--pbkdf2_iterations` | `600000`               | Key derivation cost (100 000 minimum)             |
 | `--fancy`             | `true`                 | Colors and Unicode, or plain ASCII                |
+| `--backups`           | `5`                    | Backups kept for each vault (0 to 100, 0 = off)   |
 | `--length`            | `20`                   | Length of the generated passwords                 |
 | `--uppercase`, `--lowercase`, `--digits`, `--symbols` | `true` | Character sets of the generator |
 
@@ -223,14 +231,14 @@ The tests build CShield in a temporary folder and run the real commands there: o
 
 ### Create the files to publish:
 ```sh
-make -f gui.mk dist              # Windows: dist/CShield-STABLE-0.4-WINDOWS.exe
-bash packaging/linux/dist.sh     # Linux: dist/CShield-STABLE-0.4-LINUX.tar.gz
+make -f gui.mk dist              # Windows: dist/CShield-STABLE-0.5-WINDOWS.exe
+bash packaging/linux/dist.sh     # Linux: dist/CShield-STABLE-0.5-LINUX.tar.gz
 ```
 Everything is explained (in French) in [packaging/windows/README.md](STABLE/packaging/windows/README.md).
 
 ## ⚠️ | Good to know
 - **There is no way to recover a lost master password**: the vault is then lost.
-- **Keep a copy of your vaults**: just copy the `.cshield` files.
+- **Keep a copy of your vaults somewhere else**: just copy the `.cshield` files. The automatic backups are on the same disk: they do not help if it breaks.
 - **`decrypt` writes your passwords in clear** in a JSON file: delete it once done, or re-encrypt it with `encrypt ... -e`.
 - **CLI**: the master password is asked for every command, and a password is shown with `--show` (no clipboard copy). The app keeps the vault open and can copy.
 - **Windows**: vault names are limited to the characters of the Windows code page (Windows-1252).

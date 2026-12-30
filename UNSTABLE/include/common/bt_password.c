@@ -405,23 +405,24 @@ int passwordScore(char* password){
     }
 
     int utils = 0;
+    unsigned int previous = 0;          // caractère d'avant
     for(size_t i=0;i<len;i++){
         // Suite d'un caractère accentué (UTF-8) : déjà compté avec sa première case
         if((password[i] & 0xC0) == 0x80){
             continue;
         }
-        if(i > 0){
-            if(password[i] == password[i-1]){
-                continue;
-            }
-            if(password[i] == (password[i-1]) - 1){
-                continue;
-            }
-            if(password[i] == password[i-1] + 1){
-                continue;
-            }
+
+        // Un accent prend plusieurs cases : on les rassemble dans un seul nombre
+        unsigned int current = (unsigned char)password[i];
+        for(size_t j=i+1;(password[j] & 0xC0) == 0x80;j++){
+            current = current * 256 + (unsigned char)password[j];
         }
-        utils ++;
+
+        // Pareil que le caractère d'avant, ou juste à côté ("aa", "ab", "ba") : ne compte pas
+        if(i == 0 || (current != previous && current != previous + 1 && current != previous - 1)){
+            utils ++;
+        }
+        previous = current;
     }
 
     if(isDumbPassword(password)){

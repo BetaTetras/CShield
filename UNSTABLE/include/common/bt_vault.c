@@ -13,6 +13,7 @@
     #include <windows.h>
     #include <io.h>
 #else
+    #include <fcntl.h>      // open
     #include <unistd.h>
 #endif
 
@@ -305,7 +306,8 @@ int writeVault(const uint8_t* src,const size_t size,const char* path){
     }
 
     #ifdef _WIN32
-        if(!MoveFileExA(pathTmp, path, MOVEFILE_REPLACE_EXISTING)){
+        // WRITE_THROUGH : attend que le renommage soit vraiment sur le disque
+        if(!MoveFileExA(pathTmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)){
             char error[64];
             sprintf(error,"MoveFileExA failed (code = %lu)",(long unsigned)GetLastError());
             LOG_ERROR(error);
@@ -319,6 +321,25 @@ int writeVault(const uint8_t* src,const size_t size,const char* path){
             remove(pathTmp);
             free(pathTmp);
             return 1;
+        }
+
+        // Force aussi le renommage sur le disque : sous Linux, il faut un fsync du dossier.
+        // Le vault est déjà en place : un échec est seulement noté (EINVAL : ce disque ne sait pas le faire)
+        char* slash = strrchr(pathTmp,'/');
+        int folder = -1;
+        if(slash == NULL){
+            folder = open(".",O_RDONLY);
+        }else{
+            slash[1] = '\0';            // "vaults/perso.cshield.tmp" -> "vaults/"
+            folder = open(pathTmp,O_RDONLY);
+        }
+        if(folder == -1){
+            LOG_ERROR(strerror(errno));
+        }else{
+            if(fsync(folder) != 0 && errno != EINVAL){
+                LOG_ERROR(strerror(errno));
+            }
+            close(folder);
         }
     #endif
 

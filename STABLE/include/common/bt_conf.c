@@ -12,6 +12,7 @@
 
 #ifdef _WIN32
     #include <windows.h>
+    #include <io.h>          // _commit
 #else
     #include <unistd.h>
 #endif
@@ -574,6 +575,24 @@ int writeConf(const JsonValue* newConf){
 
     if(fprintfValue(f,*newConf)){
         LOG_ERROR("Something when wrong while writing inside the temporary conf file (fprintfValue(f,*newConf))");
+        fclose(f);
+        remove(confPathTmp);
+        free(confPathTmp);
+        free(confPath);
+        return 1;
+    }
+
+    // Force l'écriture sur le disque AVANT le renommage : sinon une coupure de courant peut laisser une conf vide
+    int syncState = fflush(f);
+    if(syncState == 0){
+        #ifdef _WIN32
+            syncState = _commit(_fileno(f));
+        #else
+            syncState = fsync(fileno(f));
+        #endif
+    }
+    if(syncState != 0){
+        LOG_ERROR(strerror(errno));
         fclose(f);
         remove(confPathTmp);
         free(confPathTmp);

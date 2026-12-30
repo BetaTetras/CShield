@@ -1,7 +1,7 @@
 # 🛡️ | CShield
 ![Badge Langage](https://img.shields.io/badge/Langage%20:-C-blue?style=plastic)
 ![Badge Licence](https://img.shields.io/badge/Licence%20:-MIT-darkblue?style=plastic)
-![Badge Version](https://img.shields.io/badge/Version%20:-v0.4-lime?style=plastic)
+![Badge Version](https://img.shields.io/badge/Version%20:-v0.5-lime?style=plastic)
 ![Badge OS](https://img.shields.io/badge/OS%20:-LINUX%20%7C%20WINDOWS-blue?style=plastic)
 ![Badge État](https://img.shields.io/badge/État%20%3A-Beta-orange?style=plastic)
 
@@ -12,6 +12,10 @@
 **CShield** est un gestionnaire de mots de passe écrit en C, avec une application de bureau et une ligne de commande : tes mots de passe sont rangés dans des coffres chiffrés sur ta propre machine, sans cloud et sans compte.
 
 **[⬇️ Télécharger la dernière version](https://github.com/BetaTetras/CShield/releases/latest)** pour Windows ou Linux
+
+https://github.com/user-attachments/assets/84a30e70-4228-4733-af8b-f2edbb00e592
+
+*Musique : [Nassau of Lyrailie](https://www.youtube.com/watch?v=ECkSkq0dRmo)*
 
 ## 🔀 | STABLE ou UNSTABLE ?
 CShield existe en deux versions. Elles font la même chose, passent les mêmes tests et ouvrent les mêmes coffres : seules les bibliothèques changent.
@@ -28,13 +32,13 @@ CShield existe en deux versions. Elles font la même chose, passent les mêmes t
 Les fichiers à télécharger sont dans les [Releases](https://github.com/BetaTetras/CShield/releases). STABLE et UNSTABLE peuvent être installées en même temps, chacune avec ses coffres.
 
 ### Windows (10 / 11, 64 bits) :
-Lance `CShield-STABLE-0.4-WINDOWS.exe` et suis les étapes. L'installateur n'est pas signé : si Windows affiche *« Windows a protégé votre ordinateur »*, clique sur **Informations complémentaires**, puis **Exécuter quand même**.
+Lance `CShield-STABLE-0.5-WINDOWS.exe` et suis les étapes. L'installateur n'est pas signé : si Windows affiche *« Windows a protégé votre ordinateur »*, clique sur **Informations complémentaires**, puis **Exécuter quand même**.
 
 ### Linux :
 Il faut GTK 4 et libadwaita 1.5 ou plus : Debian 13, Ubuntu 24.04 ou plus récent.
 ```sh
-tar xf CShield-STABLE-0.4-LINUX.tar.gz
-cd CShield-STABLE-0.4-linux
+tar xf CShield-STABLE-0.5-LINUX.tar.gz
+cd CShield-STABLE-0.5-linux
 ./install.sh
 ```
 CShield s'ajoute au menu des applications, et la commande `cshield` au terminal (`cshield-unstable` pour UNSTABLE).
@@ -55,6 +59,8 @@ Dans les deux cas, **tes coffres ne sont jamais supprimés**.
 - 🔎 **Recherche** par tags ou par mots, partout
 - 🕓 **Historique des mots de passe** : chaque ancien mot de passe est gardé avec sa date
 - 🎲 **Générateur de mots de passe** : longueur et caractères au choix
+- 💪 **Force du mot de passe** : une barre va de faible à extrême pendant la saisie
+- 🗂️ **Sauvegardes automatiques** : une copie par jour de chaque coffre, restaurée en quelques clics
 - 🐧 **Linux et Windows**, sans droits administrateur
 
 Quand tu changes un mot de passe, l'ancien n'est pas perdu. `cshield shw --history` les affiche tous, avec leur date et leur durée d'utilisation :
@@ -74,6 +80,8 @@ Quand tu changes un mot de passe, l'ancien n'est pas perdu. `cshield shw --histo
 | **Export / import** : `decrypt` écrit un coffre en JSON, `encrypt` crée un coffre depuis un fichier JSON (`-e` efface le JSON, `-r` remplace un coffre existant) | `v0.1` |
 | **Coffres compatibles** : un coffre créé par une version plus ancienne s'ouvre ; un coffre créé par une version plus récente est refusé avec un message clair | `v0.2` |
 | **Deux versions compatibles** : un coffre fait par STABLE s'ouvre dans UNSTABLE, et inversement | `v0.4` |
+| **Sauvegardes automatiques** : à l'ouverture d'un coffre qui a changé, une fois par jour au plus. Les 5 dernières sont gardées par défaut (de 0 à 100), toujours chiffrées. `backups` les liste, `restore` en remet une en place | `v0.5` |
+| **Protégé des coupures de courant** : un coffre et la configuration sont entièrement écrits sur le disque avant de remplacer l'ancien fichier | `v0.5` |
 | [🖥️] *Application de bureau*                                                     |             |
 | **Application** GTK 4 + libadwaita : applications, identifiants et détails en trois colonnes, thème clair, sombre ou celui du système | `v0.3` |
 | **Tout ce que fait la CLI** : coffres, entrées, recherche, générateur, journaux et configuration | `v0.3` |
@@ -90,6 +98,7 @@ Quand tu changes un mot de passe, l'ancien n'est pas perdu. `cshield shw --histo
 | **Affichage fancy** (couleurs, tableaux Unicode) ou **affichage simple** (ASCII seul, pour les vieux terminaux) | `v0.1` |
 | [🛠️] *Outils*                                                                    |             |
 | **Générateur de mots de passe** `gen` : longueur et jeux de caractères (A-Z, a-z, 0-9, symboles) | `v0.1` |
+| **Force du mot de passe** : faible, moyen, fort ou extrême. Un mot de passe courant est toujours faible, et les répétitions et les suites (`abcd`) ne comptent pas | `v0.5` |
 | **Configuration** en ligne de commande avec `config`, affichée avec `--info`     | `v0.1`      |
 | **Journal des actions** (optionnel) et **journal des erreurs**, lus avec `log` et ses filtres (`--type`, `--length`, `--since`, `--vault`, `--action`) | `v0.1` |
 | **Aide détaillée** pour chaque commande : `cshield <commande> --help`            | `v0.1`      |
@@ -101,7 +110,7 @@ Quand tu changes un mot de passe, l'ancien n'est pas perdu. `cshield shw --histo
 | **Portable** : configuration, coffres et journaux sont à côté de l'exécutable    | `v0.1`      |
 | **CLI UNSTABLE sans dépendance** : C11 et le système seulement, avec [CSON](https://github.com/BetaTetras/CSON) (JSON) et [AES-256-GCM](https://github.com/BetaTetras/AES-256-GCM) (chiffrement) en sous-modules | `v0.1` |
 | **Linux et Windows**, sur les deux versions                                      | `v0.1`      |
-| **167 tests automatiques** (`tests/test.c`), les mêmes pour STABLE et UNSTABLE   | `v0.4`      |
+| **183 tests automatiques** (`tests/test.c`), les mêmes pour STABLE et UNSTABLE   | `v0.5`      |
 | **Installateur Windows** (`v0.3`) et **archive Linux** avec `install.sh` (`v0.4`), sans droits administrateur | `v0.4` |
 | **Compilation optimisée et durcie** (`-O3`, LTO, protection de la pile, `_FORTIFY_SOURCE`, PIE et RELRO sous Linux), aucun avertissement avec les options strictes | `v0.2` |
 
@@ -152,6 +161,7 @@ Avec beaucoup d'entrées, les tags permettent de retrouver vite les bonnes. Par 
 | `password`                        | Change le mot de passe maître d'un coffre                     |
 | `decrypt` / `encrypt`             | Écrit un coffre en JSON / crée un coffre depuis un fichier JSON |
 | `remove`, `rename`, `copy`        | Efface de façon sûre, renomme, copie un coffre                |
+| `backups` / `restore`             | Liste les sauvegardes d'un coffre / en remet une en place     |
 | `gen` / `generate`                | Génère un mot de passe                                        |
 | `config`                          | Modifie la configuration                                      |
 | `log`                             | Lit le journal des actions ou celui des erreurs               |
@@ -164,6 +174,7 @@ Le premier lancement crée tout à côté de l'exécutable. L'application et la 
 |-------------------------|------------------------------------------------------------------------|
 | `.config/conf.json`     | La configuration (`cshield --info` pour la voir)                       |
 | `vaults/<nom>.cshield`  | Les coffres chiffrés                                                   |
+| `vaults/.backups/<nom>/` | Les sauvegardes d'un coffre, un fichier par jour (`2026-12-30.cshield`) |
 | `log/action.log`        | Ce qui a été fait sur quel coffre, seulement si `log_action` vaut `true` (jamais aucun secret) |
 | `log/error.log`         | Les erreurs internes                                                   |
 
@@ -176,6 +187,7 @@ Le premier lancement crée tout à côté de l'exécutable. L'application et la 
 | `--log_action_path`   | `log/action.log`       | Fichier du journal des actions                    |
 | `--pbkdf2_iterations` | `600000`               | Coût de la dérivation de clé (100 000 minimum)    |
 | `--fancy`             | `true`                 | Couleurs et Unicode, ou ASCII seul                |
+| `--backups`           | `5`                    | Sauvegardes gardées par coffre (0 à 100, 0 = aucune) |
 | `--length`            | `20`                   | Longueur des mots de passe générés                |
 | `--uppercase`, `--lowercase`, `--digits`, `--symbols` | `true` | Jeux de caractères du générateur |
 
@@ -219,14 +231,14 @@ Les tests compilent CShield dans un dossier temporaire et y lancent les vraies c
 
 ### Créer les fichiers à publier :
 ```sh
-make -f gui.mk dist              # Windows : dist/CShield-STABLE-0.4-WINDOWS.exe
-bash packaging/linux/dist.sh     # Linux : dist/CShield-STABLE-0.4-LINUX.tar.gz
+make -f gui.mk dist              # Windows : dist/CShield-STABLE-0.5-WINDOWS.exe
+bash packaging/linux/dist.sh     # Linux : dist/CShield-STABLE-0.5-LINUX.tar.gz
 ```
 Tout est expliqué dans [packaging/windows/README.md](STABLE/packaging/windows/README.md).
 
 ## ⚠️ | Bon à savoir
 - **Un mot de passe maître perdu ne se récupère pas** : le coffre est alors perdu.
-- **Garde une copie de tes coffres** : il suffit de copier les fichiers `.cshield`.
+- **Garde une copie de tes coffres ailleurs** : il suffit de copier les fichiers `.cshield`. Les sauvegardes automatiques sont sur le même disque : elles ne servent à rien s'il casse.
 - **`decrypt` écrit tes mots de passe en clair** dans un fichier JSON : supprime-le une fois fini, ou rechiffre-le avec `encrypt ... -e`.
 - **CLI** : le mot de passe maître est demandé à chaque commande, et un mot de passe s'affiche avec `--show` (pas de copie dans le presse-papier). L'application, elle, garde le coffre ouvert et sait copier.
 - **Windows** : les noms de coffres sont limités aux caractères de la page de code Windows (Windows-1252).

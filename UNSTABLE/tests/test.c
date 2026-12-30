@@ -1323,7 +1323,8 @@ static int testPasswordScore(void){
 
     // Longs mais faibles : mots courants (majuscules comprises), répétitions, suites dans les deux sens
     char* weak[] = {"password", "PASSWORD", "Password123!", "#7password", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                    "abcdefghijklmnopqrstuvwxyz", "zyxwvutsrqponmlkjihgfedcba", "111111112222222233333333"};
+                    "abcdefghijklmnopqrstuvwxyz", "zyxwvutsrqponmlkjihgfedcba", "111111112222222233333333",
+                    "éééééééééééééééééééé", "àààààààààà", "€€€€€€€€€€€€€€€€€€€€", "èéèéèéèéèéèéèéèéèéèé"};
     for(size_t i = 0; i < COUNT(weak); i++){
         CHECK_TEXT(passwordScore(weak[i]) == 0, weak[i]);
     }
@@ -1333,6 +1334,8 @@ static int testPasswordScore(void){
     char accents9[] = "éàùçéàùçé";                           // un accent (2 octets en UTF-8) compte pour un seul caractère
     char accents10[] = "éàùçéàùçéà";
     CHECK(passwordScore(accents9) == 0 && passwordScore(accents10) == 1);
+    char mixedAccents[] = "mélèze-Brûlé-42-forêt";
+    CHECK(passwordScore(mixedAccents) == 3);
     return 0;
 }
 
