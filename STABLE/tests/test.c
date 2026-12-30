@@ -460,10 +460,30 @@ static int resetConf(void){
     return setUpNewConf(conf);
 }
 
+// Supprime vaults/.backups et les sauvegardes de tous les vaults
+static void emptyBackups(void){
+    DIR* d = opendir("vaults/.backups");
+    if(d == NULL){
+        return;
+    }
+    struct dirent* e;
+    char path[1200];
+    while((e = readdir(d)) != NULL){
+        if(strcmp(e->d_name, ".") != 0 && strcmp(e->d_name, "..") != 0){
+            snprintf(path, sizeof(path), "vaults/.backups/%s", e->d_name);
+            emptyFolder(path);
+            rmdir(path);
+        }
+    }
+    closedir(d);
+    rmdir("vaults/.backups");
+}
+
 static int resetWorld(void){
     makeFolder("vaults");
     makeFolder("log");
     makeFolder(".config");
+    emptyBackups();
     emptyFolder("vaults");
     emptyFolder("log");
     emptyFolder(".config");
@@ -961,7 +981,7 @@ static int testSecretsErasedSession(void){
         CHECK(cs_sessionOpen("perso", "faux", &s) == CS_ERR_BAD_PASSWORD);
         CHECK(cs_sessionOpen("perso", MASTER, &s) == CS_OK);
         CHECK(cs_sessionSnapshot(s) == CS_OK && cs_sessionRollback(s) == CS_OK);
-        CHECK(cs_sessionChangePassword(s, "Nouveau456?", 1) == CS_OK);
+        CHECK(cs_sessionChangePassword(s, "Nouveau456?", 1, NULL) == CS_OK);
         cs_sessionClose(s);
         char* json = NULL;
         CHECK(cs_vaultExport("perso", "Nouveau456?", &json) == CS_OK);
@@ -1248,15 +1268,15 @@ static int testFolderPaths(void){
 static int testReadPassword(void){
     char* pwd = NULL;
     CHECK(type("pàs sé€\nsuite\r\n\nfin") == 0);
-    CHECK(bt_fgetss(&pwd) == 0 && same(pwd, "pàs sé€"));
+    CHECK(bt_fgetss(&pwd, 0) == 0 && same(pwd, "pàs sé€"));
     free(pwd);
-    CHECK(bt_fgetss(&pwd) == 0 && same(pwd, "suite"));   // le \r de Windows est retiré
+    CHECK(bt_fgetss(&pwd, 0) == 0 && same(pwd, "suite"));   // le \r de Windows est retiré
     free(pwd);
-    CHECK(bt_fgetss(&pwd) == 2 && pwd == NULL);          // ligne vide
-    CHECK(bt_fgetss(&pwd) == 0 && same(pwd, "fin"));     // pas de \n à la fin
+    CHECK(bt_fgetss(&pwd, 0) == 2 && pwd == NULL);          // ligne vide
+    CHECK(bt_fgetss(&pwd, 0) == 0 && same(pwd, "fin"));     // pas de \n à la fin
     free(pwd);
-    CHECK(bt_fgetss(&pwd) == 2 && pwd == NULL);          // plus rien à lire
-    CHECK(bt_fgetss(NULL) == 1);
+    CHECK(bt_fgetss(&pwd, 0) == 2 && pwd == NULL);          // plus rien à lire
+    CHECK(bt_fgetss(NULL, 0) == 1);
     return 0;
 }
 
@@ -1265,7 +1285,7 @@ static int testLongPassword(void){
     memset(text, 'x', 3000);
     strcpy(text + 3000, "\n");
     char* pwd = NULL;
-    CHECK(type(text) == 0 && bt_fgetss(&pwd) == 0 && strlen(pwd) == 3000);
+    CHECK(type(text) == 0 && bt_fgetss(&pwd, 0) == 0 && strlen(pwd) == 3000);
     free(pwd);
     return 0;
 }
@@ -1274,10 +1294,45 @@ static int testPasswordNotLeft(void){
     char* pwd = NULL;
     CHECK(type("UnSecret#1\n") == 0);
     memWatch("UnSecret#");
-    CHECK(bt_fgetss(&pwd) == 0);
+    CHECK(bt_fgetss(&pwd, 0) == 0);
     nukeString(pwd, strlen(pwd));
     free(pwd);
     CHECK(memDirty == 0);
+    return 0;
+}
+
+// Force d'un mot de passe : 0 faible, 1 moyen, 2 fort, 3 extrême
+static int testPasswordScore(void){
+    const char* digits = "5820619374825061";
+    const char* lower = "kqxhwzbtmgvjrfpdnyslcu";
+    const char* mixed = "kT7#pQ2mZ9!xB4&w";
+    // Les length premiers caractères de text : juste avant et juste après chaque changement de niveau
+    struct{ const char* text; int length; int level; }limits[] = {
+        {digits, 15, 0}, {digits, 16, 1},
+        {lower, 10, 0}, {lower, 11, 1}, {lower, 15, 1}, {lower, 16, 2}, {lower, 21, 2}, {lower, 22, 3},
+        {mixed, 0, 0}, {mixed, 7, 0}, {mixed, 8, 1}, {mixed, 11, 1}, {mixed, 12, 2}, {mixed, 15, 2}, {mixed, 16, 3},
+    };
+    for(size_t i = 0; i < COUNT(limits); i++){
+        char pwd[64];
+        char before[64];
+        snprintf(pwd, sizeof(pwd), "%.*s", limits[i].length, limits[i].text);
+        strcpy(before, pwd);
+        CHECK_TEXT(passwordScore(pwd) == limits[i].level, before);
+        CHECK(same(pwd, before));                            // le texte n'est pas modifié
+    }
+
+    // Longs mais faibles : mots courants (majuscules comprises), répétitions, suites dans les deux sens
+    char* weak[] = {"password", "PASSWORD", "Password123!", "#7password", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "abcdefghijklmnopqrstuvwxyz", "zyxwvutsrqponmlkjihgfedcba", "111111112222222233333333"};
+    for(size_t i = 0; i < COUNT(weak); i++){
+        CHECK_TEXT(passwordScore(weak[i]) == 0, weak[i]);
+    }
+    char wordAndMore[] = "passwordkT7#pQ2m";                 // 8 caractères à côté du mot : il n'est plus bloqué
+    CHECK(passwordScore(wordAndMore) == 2);
+
+    char accents9[] = "éàùçéàùçé";                           // un accent (2 octets en UTF-8) compte pour un seul caractère
+    char accents10[] = "éàùçéàùçéà";
+    CHECK(passwordScore(accents9) == 0 && passwordScore(accents10) == 1);
     return 0;
 }
 
@@ -1328,7 +1383,7 @@ static int typeInTerminal(const char* keys, char** pwd){
         _exit(write(master, keys, strlen(keys)) < 0);
     }
     dup2(slave, 0);
-    int state = bt_fgetss(pwd);
+    int state = bt_fgetss(pwd, 0);
     struct termios mode;
     if(tcgetattr(slave, &mode) != 0 || (mode.c_lflag & ECHO) == 0){
         state = -2;   // l'écho n'a pas été remis
@@ -1468,6 +1523,14 @@ static int testParseErrorLine(void){
     CHECK(parseErrorLogLine(&e, good) == 0);
     CHECK(same(e.date, "2026-12-01 10:15:22") && same(e.where, "file.c:224 func()") && same(e.reason, "reason"));
     bt_multiFree(3, e.date, e.where, e.reason);
+    char dashPath[] = "[2026-12-01 10:15:22] - Error : C:/mes-projets/c-shield/file.c:224 func() - reason\n";
+    CHECK(parseErrorLogLine(&e, dashPath) == 0);
+    CHECK(same(e.date, "2026-12-01 10:15:22") && same(e.where, "C:/mes-projets/c-shield/file.c:224 func()") && same(e.reason, "reason"));
+    bt_multiFree(3, e.date, e.where, e.reason);
+    char dashReason[] = "[2026-12-01 10:15:22] - Error : file.c:224 func() - non-valid - other() - end\n";
+    CHECK(parseErrorLogLine(&e, dashReason) == 0);
+    CHECK(same(e.where, "file.c:224 func()") && same(e.reason, "non-valid - other() - end"));
+    bt_multiFree(3, e.date, e.where, e.reason);
     for(size_t length = 0; length < sizeof(good); length++){
         char* cut = (char*)calloc(length + 1, 1);
         memcpy(cut, good, length);
@@ -1476,7 +1539,8 @@ static int testParseErrorLine(void){
         CHECK_TEXT(state == 0 || state == 2, cut);
         free(cut);
     }
-    char* bad[] = {"", "\n", "----", "[", "----------------------------------------", "- - - - - - - - - - - - - - - - - - - - - - -"};
+    char* bad[] = {"", "\n", "----", "[", "----------------------------------------", "- - - - - - - - - - - - - - - - - - - - - - -",
+                   "[2026-12-01 10:15:22]   Error : file.c:224 func() - reason\n"};     // sans le '-' après la date
     for(size_t i = 0; i < COUNT(bad); i++){
         CHECK_TEXT(parseErrorLogLine(&e, bad[i]) == 2, bad[i]);
         bt_multiFree(3, e.date, e.where, e.reason);
@@ -2498,6 +2562,265 @@ static int testVaultLocked(void){
 #endif
 }
 
+//////////////////////////////////////////// BACKUP ////////////////////////////////////////////
+// Par défaut, les tests tournent sans sauvegarde (backups = 0) : setBackups les active
+
+#define NEW_PASSWORD "Nouveau456?"
+
+static int setBackups(int number){
+    CShieldConf conf;
+    if(readConfStruct(&conf)){
+        return 1;
+    }
+    conf.backups = number;
+    int state = setUpNewConf(conf);
+    bt_freeCShieldConf(&conf);
+    return state;
+}
+
+// Chemin de la sauvegarde du jour day, ou du dossier des sauvegardes du vault si day vaut NULL. Écrasé à chaque appel
+static const char* backupPath(const char* vault, const char* day){
+    static char path[1500];
+    char* folder = NULL;
+    path[0] = '\0';
+    if(getBackupsPathFromVaultName(&folder, vault) == 0){
+        if(day == NULL){
+            snprintf(path, sizeof(path), "%s", folder);
+        }else{
+            snprintf(path, sizeof(path), "%s/%s.cshield", folder, day);
+        }
+    }
+    free(folder);
+    return path;
+}
+
+// Copie le vault, tel qu'il est, comme sauvegarde du jour day
+static int addBackup(const char* vault, const char* day){
+    makeFolder("vaults/.backups");
+    makeFolder(backupPath(vault, NULL));
+    char* path = NULL;
+    size_t size = 0;
+    if(getVaultPathFromName(&path, vault)){
+        return 1;
+    }
+    char* data = readBytes(path, &size);
+    int bad = data == NULL || writeBytes(backupPath(vault, day), data, size);
+    free(data);
+    free(path);
+    return bad;
+}
+
+static int backupOpens(const char* vault, const char* day, const char* password){
+    uint8_t* encrypted = NULL;
+    uint8_t* clear = NULL;
+    size_t encryptedSize = 0, clearSize = 0;
+    int ok = readVault(&encrypted, &encryptedSize, backupPath(vault, day)) == 0 &&
+             AES_GCM_Decrypt(&clear, &clearSize, encrypted, encryptedSize, (char*)password) == AES_OK;
+    free(encrypted);
+    free(clear);
+    return ok;
+}
+
+// Nombre de sauvegardes du vault, -1 si son dossier n'existe pas
+static int countBackups(const char* vault){
+    return countFiles(backupPath(vault, NULL), ".cshield");
+}
+
+// Jour de la sauvegarde la plus récente ("" : aucune)
+static const char* lastBackup(const char* vault){
+    static char day[11];
+    char** names = NULL;
+    size_t count = 0;
+    day[0] = '\0';
+    if(getAllBackupsFromVault(backupPath(vault, NULL), &names, NULL, &count) == 0 && count > 0){
+        snprintf(day, sizeof(day), "%.10s", names[0]);
+    }
+    bt_deepFree(count, (void**)names);
+    return day;
+}
+
+// Ajoute une entrée au vault perso, pour le distinguer de ses sauvegardes
+static int changePerso(void){
+    CsSession* s = NULL;
+    int bad = cs_sessionOpen("perso", MASTER, &s) != CS_OK || add(cs_sessionRoot(s), "Steam", "main", "s3", NULL, NULL) != 0 || cs_sessionSave(s, 1) != CS_OK;
+    cs_sessionClose(s);
+    return bad;
+}
+
+static int testBackupCreate(void){
+    CHECK(makeVault("perso", 1) == 0 && makeVault("café", 0) == 0);
+    CHECK(createBackup("perso") == 0 && !exists("vaults/.backups"));   // backups = 0
+    CHECK(setBackups(5) == 0 && createBackup("perso") == 0 && createBackup("café") == 0);
+    CHECK(countBackups("perso") == 1 && countBackups("café") == 1 && isValidDate(lastBackup("perso")) == 1);
+    CHECK(backupOpens("perso", lastBackup("perso"), MASTER) && backupOpens("café", lastBackup("café"), MASTER));
+
+    // Le même jour, la première copie est gardée
+    size_t size = 0, sizeAfter = 0;
+    char* first = readBytes(backupPath("perso", lastBackup("perso")), &size);
+    CHECK(changePerso() == 0 && createBackup("perso") == 0 && countBackups("perso") == 1);
+    char* after = readBytes(backupPath("perso", lastBackup("perso")), &sizeAfter);
+    CHECK(first != NULL && after != NULL && size == sizeAfter && memcmp(first, after, size) == 0);
+    free(first);
+    free(after);
+
+    // .backups n'est pas un vault
+    char** names = NULL;
+    size_t* sizes = NULL;
+    size_t count = 0;
+    CHECK(getAllVaultNameAndSize(&names, &sizes, &count) == 0 && count == 2);
+    bt_deepFree(count, (void**)names);
+    free(sizes);
+    return 0;
+}
+
+static int testBackupImpossible(void){
+    CHECK(makeVault("perso", 1) == 0 && setBackups(5) == 0);
+    CHECK(createBackup("absent") == 1 && countBackups("absent") == 0);
+    emptyBackups();
+    CHECK(writeText("vaults/.backups", "un fichier") == 0);
+    CHECK(createBackup("perso") == 1 && vaultHolds("perso", MASTER, "Google", "main", "mdpGoogle"));
+    return 0;
+}
+
+static int testBackupNewest(void){
+    const char* days[] = {"2020-01-01", "2021-05-05", "2019-12-31", "2022-02-02", "2020-06-06"};
+    CHECK(makeVault("perso", 1) == 0 && setBackups(3) == 0);
+    for(size_t i = 0; i < COUNT(days); i++){
+        CHECK_TEXT(addBackup("perso", days[i]) == 0, days[i]);
+    }
+    CHECK(writeText("vaults/.backups/perso/notes.txt", "a moi") == 0 && changePerso() == 0);
+    CHECK(createBackup("perso") == 0 && countBackups("perso") == 3);
+    CHECK(strcmp(lastBackup("perso"), "2022-02-02") > 0);   // celle d'aujourd'hui
+    CHECK(exists(backupPath("perso", "2022-02-02")) && exists(backupPath("perso", "2021-05-05")) && exists("vaults/.backups/perso/notes.txt"));
+    CHECK(setBackups(0) == 0 && createBackup("perso") == 0 && countBackups("perso") == 3);   // 0 n'efface rien
+    return 0;
+}
+
+// Vault pas modifié depuis la dernière sauvegarde : pas de nouvelle copie
+static int testBackupUnchanged(void){
+    CHECK(makeVault("café", 1) == 0 && setBackups(5) == 0 && addBackup("café", "2020-01-01") == 0 && addBackup("café", "2020-01-02") == 0);
+    CHECK(createBackup("café") == 0 && countBackups("café") == 2);
+    // Dans le doute (dernière sauvegarde illisible), la copie est faite
+    CHECK(writeText(backupPath("café", "2020-01-02"), "") == 0 && createBackup("café") == 0 && countBackups("café") == 3);
+    CHECK(backupOpens("café", lastBackup("café"), MASTER));
+    // Vault modifié : comparé à la dernière sauvegarde, pas à une plus ancienne
+    CHECK(makeVault("perso", 1) == 0 && addBackup("perso", "2020-01-01") == 0 && changePerso() == 0 && addBackup("perso", "2020-01-02") == 0);
+    CHECK(createBackup("perso") == 0 && countBackups("perso") == 2);
+    CHECK(restorBackup("perso", "2020-01-01", MASTER) == 0 && createBackup("perso") == 0 && countBackups("perso") == 3);
+    return 0;
+}
+
+static int testBackupList(void){
+    char** names = NULL;
+    size_t* sizes = NULL;
+    size_t count = 9;
+    CHECK(makeVault("café", 1) == 0);
+    CHECK(getAllBackupsFromVault(backupPath("café", NULL), &names, &sizes, &count) == 0 && names == NULL && sizes == NULL && count == 0);
+    CHECK(addBackup("café", "2026-01-31") == 0 && addBackup("café", "2026-12-01") == 0 && addBackup("café", "2025-12-31") == 0);
+    char path[1600];
+    const char* others[] = {"notes.txt", "2026-01-01.txt", "a.cshield"};
+    for(size_t i = 0; i < COUNT(others); i++){
+        snprintf(path, sizeof(path), "%s/%s", backupPath("café", NULL), others[i]);
+        CHECK_TEXT(writeText(path, "x") == 0, others[i]);
+    }
+    CHECK(getAllBackupsFromVault(backupPath("café", NULL), &names, &sizes, &count) == 0 && count == 3);
+    CHECK(same(names[0], "2026-12-01.cshield") && same(names[1], "2026-01-31.cshield") && same(names[2], "2025-12-31.cshield"));
+    CHECK(sizes[0] > 81 && sizes[0] == sizes[1] && sizes[1] == sizes[2]);
+    bt_deepFree(count, (void**)names);
+    free(sizes);
+    return 0;
+}
+
+static int testBackupErase(void){
+    CHECK(eraseAllBackups("absent") == 0);
+    CHECK(makeVault("perso", 1) == 0 && makeVault("café", 0) == 0);
+    CHECK(addBackup("perso", "2026-01-01") == 0 && addBackup("perso", "2026-01-02") == 0 && addBackup("café", "2026-01-01") == 0);
+    CHECK(eraseAllBackups("perso") == 0 && countBackups("perso") == -1 && countBackups("café") == 1);   // -1 : le dossier aussi
+    CHECK(eraseAllBackups("café") == 0 && countBackups("café") == -1);
+    CHECK(addBackup("perso", "2026-01-01") == 0 && writeText("vaults/.backups/perso/notes.txt", "a moi") == 0);
+    CHECK(eraseAllBackups("perso") == 0 && countBackups("perso") == 0 && exists("vaults/.backups/perso/notes.txt"));
+    CHECK(vaultHolds("perso", MASTER, "Google", "main", "mdpGoogle"));
+    return 0;
+}
+
+static int testBackupRename(void){
+    CHECK(renameBackups("absent", "autre") == 0);
+    CHECK(makeVault("perso", 1) == 0 && addBackup("perso", "2026-01-01") == 0);
+    CHECK(renameBackups("perso", "café") == 0 && countBackups("perso") == -1 && backupOpens("café", "2026-01-01", MASTER));
+    // Un dossier vide au nouveau nom est remplacé, un dossier qui contient quelque chose n'est pas touché
+    CHECK(makeFolder("vaults/.backups/vide") == 0 && renameBackups("café", "vide") == 0 && countBackups("vide") == 1);
+    CHECK(makeFolder("vaults/.backups/pris") == 0 && writeText("vaults/.backups/pris/notes.txt", "a moi") == 0);
+    CHECK(renameBackups("vide", "pris") == 1 && countBackups("vide") == 1 && exists("vaults/.backups/pris/notes.txt"));
+    return 0;
+}
+
+static int testBackupPassword(void){
+    CHECK(changePasswordBackups("absent", MASTER, NEW_PASSWORD, 1) == 0);
+    CHECK(makeVault("café", 1) == 0 && addBackup("café", "2026-01-01") == 0 && addBackup("café", "2026-01-03") == 0);
+    CHECK(changePasswordBackups("café", MASTER, NEW_PASSWORD, 1) == 0);
+    CHECK(backupOpens("café", "2026-01-01", NEW_PASSWORD) && backupOpens("café", "2026-01-03", NEW_PASSWORD) && !backupOpens("café", "2026-01-01", MASTER));
+    // Une sauvegarde abîmée n'empêche pas de changer les autres
+    CHECK(writeText(backupPath("café", "2026-01-02"), "abime") == 0);
+    CHECK(changePasswordBackups("café", NEW_PASSWORD, MASTER, 1) == 1);
+    CHECK(backupOpens("café", "2026-01-01", MASTER) && backupOpens("café", "2026-01-03", MASTER));
+    char* damaged = readBytes(backupPath("café", "2026-01-02"), NULL);
+    CHECK(same(damaged, "abime"));
+    free(damaged);
+    return 0;
+}
+
+static int testBackupRestore(void){
+    CHECK(makeVault("perso", 1) == 0 && addBackup("perso", "2026-01-01") == 0 && changePerso() == 0);
+    CHECK(writeText(backupPath("perso", "2026-01-02"), "abime") == 0);
+    // Refusé : le vault n'est pas modifié
+    const char* bad[] = {"2026-01-03", "", "../../perso", "01-01-2026", "2026-13-01"};
+    for(size_t i = 0; i < COUNT(bad); i++){
+        CHECK_TEXT(restorBackup("perso", bad[i], MASTER) == 2, bad[i]);
+    }
+    CHECK(restorBackup("absent", "2026-01-01", MASTER) == 2 && restorBackup("perso", "2026-01-01", "faux") == 3 && restorBackup("perso", "2026-01-02", MASTER) == 1);
+    CHECK(vaultHolds("perso", MASTER, "Steam", "main", "s3") && vaultAlreadyCreated("absent", NULL) == 0);
+    // Restauré, et la sauvegarde est toujours là
+    CHECK(restorBackup("perso", "2026-01-01", MASTER) == 0 && backupOpens("perso", "2026-01-01", MASTER));
+    CHECK(vaultHolds("perso", MASTER, "Google", "main", "mdpGoogle") && !vaultHolds("perso", MASTER, "Steam", "main", "s3"));
+    // Vault perdu, avec un accent
+    CHECK(renameVault("perso", "café") == 0 && renameBackups("perso", "café") == 0 && writeText("vaults/x", "") == 0);
+    emptyFolder("vaults");
+    CHECK(vaultAlreadyCreated("café", NULL) == 0 && restorBackup("café", "2026-01-01", MASTER) == 0);
+    CHECK(vaultHolds("café", MASTER, "Google", "main", "mdpGoogle"));
+    return 0;
+}
+
+// Les mêmes opérations par la couche du GUI (gui_session.c)
+static int testBackupSession(void){
+    int failed = -1;
+    CHECK(makeVault("perso", 1) == 0 && addBackup("perso", "2026-01-01") == 0 && changePerso() == 0);
+
+    // Restaurer : refusé sans toucher au vault, puis réussi
+    CHECK(cs_vaultRestore("../perso", "2026-01-01", MASTER) == CS_ERR_INVALID_NAME && cs_vaultRestore("perso", "2026-01-01", "") == CS_ERR_EMPTY_PASSWORD);
+    CHECK(cs_vaultRestore("perso", "2026-01-02", MASTER) == CS_ERR_NOT_FOUND && cs_vaultRestore("perso", "2026-01-01", "faux") == CS_ERR_BAD_PASSWORD);
+    CHECK(vaultHolds("perso", MASTER, "Steam", "main", "s3"));
+    CHECK(cs_vaultRestore("perso", "2026-01-01", MASTER) == CS_OK && !vaultHolds("perso", MASTER, "Steam", "main", "s3"));
+
+    // Changer le mot de passe : la sauvegarde suit. Une sauvegarde abîmée est signalée, le vault est changé quand même
+    CsSession* s = NULL;
+    CHECK(cs_sessionOpen("perso", MASTER, &s) == CS_OK && cs_sessionChangePassword(s, NEW_PASSWORD, 1, &failed) == CS_OK && failed == 0);
+    CHECK(backupOpens("perso", "2026-01-01", NEW_PASSWORD) && !backupOpens("perso", "2026-01-01", MASTER));
+    CHECK(writeText(backupPath("perso", "2026-01-02"), "abime") == 0 && cs_sessionChangePassword(s, MASTER, 1, &failed) == CS_OK && failed == 1);
+    cs_sessionClose(s);
+    CHECK(vaultHolds("perso", MASTER, "Google", "main", "mdpGoogle") && backupOpens("perso", "2026-01-01", MASTER));
+
+    // Renommer : les sauvegardes suivent, ou restent si leur nouveau dossier est déjà pris
+    CHECK(cs_vaultRename("perso", "café", &failed) == CS_OK && failed == 0 && countBackups("perso") == -1 && countBackups("café") == 2);
+    CHECK(makeFolder("vaults/.backups/pris") == 0 && writeText("vaults/.backups/pris/notes.txt", "a moi") == 0);
+    CHECK(cs_vaultRename("café", "pris", &failed) == CS_OK && failed == 1 && countBackups("café") == 2);
+    CHECK(cs_vaultRename("pris", "café", &failed) == CS_OK && countBackups("café") == 2);
+
+    // Supprimer : un mauvais mot de passe n'efface aucune sauvegarde, le bon les efface toutes
+    CHECK(cs_vaultRemove("café", "faux", NULL, NULL, &failed) == CS_ERR_BAD_PASSWORD && countBackups("café") == 2);
+    CHECK(cs_vaultRemove("café", MASTER, NULL, NULL, &failed) == CS_OK && failed == 0 && countBackups("café") == -1);
+    return 0;
+}
+
 //////////////////////////////////////////// DISPLAY ////////////////////////////////////////////
 
 static int testMessages(void){
@@ -2599,6 +2922,7 @@ static int testBoxes(void){
     CShieldAppInfo apps[] = {{"Google", ids, 2, "2026-11-10T09:41:55Z"}, {"Vide", NULL, 0, NULL}};
     char* names[] = {"perso", "café"};
     size_t sizes[] = {100, 5000000};
+    char* backups[] = {"2026-12-30.cshield", "2026-01-02.cshield"};
     CShieldLogAction actions[] = {{'+', "2026-01-01 10:00:00", "café", "Add new entry"}, {'x', "2026-01-02 10:00:00", "perso", "Vault removed"}};
     CShieldLogError errors[] = {{"2026-01-01 10:00:00", "include/common/bt_vault.c:12 readVault()", "une raison assez longue pour passer à la ligne suivante du tableau"}};
     const char* widths[] = {"200", "100", "80", "50"};
@@ -2620,6 +2944,7 @@ static int testBoxes(void){
         BOX(bt_boxTagsMatching(list, 2, 0, tags, 2, '&'), "AND");
         BOX(bt_boxWordMatching(list, 2, 0, tags, 2, '|'), "OR");
         BOX(bt_boxVaults(names, sizes, 2), "2 vaults");
+        BOX(bt_boxBackups("café", backups, sizes, 2), "2 backups");
         BOX(bt_boxApps(apps, 2), "2 apps");
         BOX(bt_boxActionLog(actions, 2, 5), "2 of 5 actions");
         BOX(bt_boxErrorLog(errors, 1, 1), "1 error");
@@ -2651,6 +2976,7 @@ static int testSimpleBoxes(void){
     outputStart();
     CHECK(bt_boxSingleEntry(&e, 0) == 0 && bt_boxMultiEntry(&e, 1, 0) == 0 && bt_boxTagsMatching(&e, 1, 0, tags, 2, '&') == 0);
     CHECK(bt_boxWordMatching(&e, 1, 0, tags, 2, '|') == 0 && bt_boxVaults(tags, sizes, 3) == 0 && bt_boxApps(&app, 1) == 0);
+    CHECK(bt_boxBackups("perso", tags, sizes, 3) == 0);
     CHECK(bt_boxActionLog(&action, 1, 1) == 0 && bt_boxErrorLog(&error, 1, 1) == 0 && bt_boxPwdHistory(&e, 0) == 0);
     fflush(stdout);
     char* raw = readBytes("stdout.txt", NULL);
@@ -2667,6 +2993,7 @@ static int testEmptyBoxes(void){
     char* tags[] = {"a", "b"};
     outputStart();
     CHECK(bt_boxMultiEntry(NULL, 0, 0) == 0 && bt_boxTagsMatching(NULL, 0, 0, tags, 2, '&') == 0 && bt_boxWordMatching(NULL, 0, 0, tags, 1, '|') == 0);
+    CHECK(bt_boxBackups("perso", NULL, NULL, 0) == 0 && bt_boxBackups("perso", NULL, NULL, 1) == 1 && bt_boxBackups(NULL, NULL, NULL, 0) == 1);
     CHECK(bt_boxVaults(NULL, NULL, 0) == 0 && bt_boxApps(NULL, 0) == 0 && bt_boxActionLog(NULL, 0, 0) == 0 && bt_boxErrorLog(NULL, 0, 0) == 0);
     CShieldEntry e = {0};
     CHECK(bt_boxPwdHistory(&e, 0) == 0 && bt_boxSingleEntry(&e, 1) == 0);
@@ -2765,7 +3092,7 @@ static int testConflict(void){
     CHECK(cs_sessionOpen("perso", MASTER, &a) == CS_OK && cs_sessionOpen("perso", MASTER, &b) == CS_OK);
     CHECK(add(cs_sessionRoot(b), "Steam", "main", "s3", NULL, NULL) == 0 && cs_sessionSave(b, 1) == CS_OK);
     CHECK(add(cs_sessionRoot(a), "Discord", "main", "s4", NULL, NULL) == 0 && cs_sessionSave(a, 1) == CS_ERR_CONFLICT);
-    CHECK(cs_sessionChangePassword(a, "autre", 1) == CS_ERR_CONFLICT && cs_sessionCheckPassword(a, MASTER) == 1);
+    CHECK(cs_sessionChangePassword(a, "autre", 1, NULL) == CS_ERR_CONFLICT && cs_sessionCheckPassword(a, MASTER) == 1);
     CHECK(cs_sessionSave(b, 1) == CS_OK);   // il a écrit en dernier
     CHECK(vaultHolds("perso", MASTER, "Steam", "main", "s3") && !vaultHolds("perso", MASTER, "Discord", "main", "s4"));
     CHECK(remove("vaults/perso.cshield") == 0 && cs_sessionSave(b, 1) == CS_ERR_CONFLICT && !exists("vaults/perso.cshield"));
@@ -2778,8 +3105,8 @@ static int testChangePassword(void){
     CHECK(makeVault("perso", 1) == 0);
     CsSession* s = NULL;
     CHECK(cs_sessionOpen("perso", MASTER, &s) == CS_OK);
-    CHECK(cs_sessionChangePassword(s, "", 1) == CS_ERR_EMPTY_PASSWORD && cs_sessionCheckPassword(s, MASTER) == 1);
-    CHECK(cs_sessionChangePassword(s, "Nouveau456?", 1) == CS_OK && cs_sessionCheckPassword(s, "Nouveau456?") == 1);
+    CHECK(cs_sessionChangePassword(s, "", 1, NULL) == CS_ERR_EMPTY_PASSWORD && cs_sessionCheckPassword(s, MASTER) == 1);
+    CHECK(cs_sessionChangePassword(s, "Nouveau456?", 1, NULL) == CS_OK && cs_sessionCheckPassword(s, "Nouveau456?") == 1);
     cs_sessionClose(s);
     s = NULL;
     CHECK(cs_sessionOpen("perso", MASTER, &s) == CS_ERR_BAD_PASSWORD && vaultHolds("perso", "Nouveau456?", "Google", "main", "mdpGoogle"));
@@ -2847,22 +3174,22 @@ static int testCopyRename(void){
     CHECK(cs_vaultCopy("inconnu", "c") == CS_ERR_NOT_FOUND && cs_vaultCopy("a", "a/b") == CS_ERR_INVALID_NAME && cs_vaultCopy("a", "b") == CS_ERR_EXISTS);
     CHECK(cs_vaultCopy("a", "é") == CS_OK && vaultHolds("é", MASTER, "Google", "main", "mdpGoogle"));
     CHECK(setDefaultVault("é") == 0);
-    CHECK(cs_vaultRename("é", "b") == CS_ERR_EXISTS && cs_vaultRename("inconnu", "c") == CS_ERR_NOT_FOUND && cs_vaultRename("a", ".c") == CS_ERR_INVALID_NAME);
-    CHECK(cs_vaultRename("é", "c") == CS_OK && vaultAlreadyCreated("é", NULL) == 0 && vaultHolds("c", MASTER, NULL, NULL, NULL));
+    CHECK(cs_vaultRename("é", "b", NULL) == CS_ERR_EXISTS && cs_vaultRename("inconnu", "c", NULL) == CS_ERR_NOT_FOUND && cs_vaultRename("a", ".c", NULL) == CS_ERR_INVALID_NAME);
+    CHECK(cs_vaultRename("é", "c", NULL) == CS_OK && vaultAlreadyCreated("é", NULL) == 0 && vaultHolds("c", MASTER, NULL, NULL, NULL));
     CHECK(defaultIs("c"));   // le vault par défaut suit
-    CHECK(cs_vaultRename("a", "d") == CS_OK && defaultIs("c"));
+    CHECK(cs_vaultRename("a", "d", NULL) == CS_OK && defaultIs("c"));
     return 0;
 }
 
 static int testRemoveVault(void){
     CHECK(makeVault("a", 0) == 0 && makeVault("b", 0) == 0 && makeVault("c", 0) == 0 && setDefaultVault("a") == 0);
     int partial = -1;
-    CHECK(cs_vaultRemove("a", "mauvais", "b", &partial) == CS_ERR_BAD_PASSWORD && vaultAlreadyCreated("a", NULL) == 1);
-    CHECK(cs_vaultRemove("a", MASTER, "inconnu", &partial) == CS_ERR_NOT_FOUND && vaultAlreadyCreated("a", NULL) == 1);
-    CHECK(cs_vaultRemove("a", MASTER, "b", &partial) == CS_OK && partial == 0 && vaultAlreadyCreated("a", NULL) == 0 && defaultIs("b"));
-    CHECK(cs_vaultRemove("c", MASTER, NULL, &partial) == CS_OK && defaultIs("b"));
-    CHECK(cs_vaultRemove("b", MASTER, "", NULL) == CS_OK && defaultIs(""));
-    CHECK(cs_vaultRemove("b", MASTER, NULL, NULL) == CS_ERR_NOT_FOUND);
+    CHECK(cs_vaultRemove("a", "mauvais", "b", &partial, NULL) == CS_ERR_BAD_PASSWORD && vaultAlreadyCreated("a", NULL) == 1);
+    CHECK(cs_vaultRemove("a", MASTER, "inconnu", &partial, NULL) == CS_ERR_NOT_FOUND && vaultAlreadyCreated("a", NULL) == 1);
+    CHECK(cs_vaultRemove("a", MASTER, "b", &partial, NULL) == CS_OK && partial == 0 && vaultAlreadyCreated("a", NULL) == 0 && defaultIs("b"));
+    CHECK(cs_vaultRemove("c", MASTER, NULL, &partial, NULL) == CS_OK && defaultIs("b"));
+    CHECK(cs_vaultRemove("b", MASTER, "", NULL, NULL) == CS_OK && defaultIs(""));
+    CHECK(cs_vaultRemove("b", MASTER, NULL, NULL, NULL) == CS_ERR_NOT_FOUND);
     return 0;
 }
 
@@ -2873,7 +3200,7 @@ static int testSessionLog(void){
     CHECK(cs_sessionOpen("a", "faux", &s) == CS_ERR_BAD_PASSWORD && cs_vaultExport("a", MASTER, &json) == CS_OK);
     CHECK(cs_vaultImport(json, "b", "x", 0, 1, NULL, NULL) == CS_OK && cs_vaultImport(json, "b", "x", 1, 1, NULL, NULL) == CS_OK);
     free(json);
-    CHECK(cs_vaultCopy("a", "c") == CS_OK && cs_vaultRename("c", "d") == CS_OK && cs_vaultRemove("d", MASTER, NULL, NULL) == CS_OK);
+    CHECK(cs_vaultCopy("a", "c") == CS_OK && cs_vaultRename("c", "d", NULL) == CS_OK && cs_vaultRemove("d", MASTER, NULL, NULL, NULL) == CS_OK);
     CShieldLogAction* list = NULL;
     size_t count = 0;
     char symbols[30] = "";
@@ -3034,7 +3361,7 @@ static int testFaultSave(void){ return sweep(ALL_FAULTS, preparePerso, actionSav
 
 static int actionPassword(void){
     CsSession* s = NULL;
-    int bad = cs_sessionOpen("perso", MASTER, &s) != CS_OK || cs_sessionChangePassword(s, "Nouveau456?", 1) != CS_OK;
+    int bad = cs_sessionOpen("perso", MASTER, &s) != CS_OK || cs_sessionChangePassword(s, "Nouveau456?", 1, NULL) != CS_OK;
     if(bad && s != NULL && cs_sessionCheckPassword(s, MASTER) != 1){
         bad = 0;   // échec, mais l'ancien mot de passe n'est plus là : verify le verra
     }
@@ -3079,18 +3406,69 @@ static int testFaultCopy(void){ return sweep(ALL_FAULTS, preparePerso, actionCop
 
 static int prepareTwo(void){ return restoreVault("perso", 1) || restoreVault("autre", 0); }
 static int actionCopyOver(void){ return cs_vaultCopy("autre", "perso") != CS_ERR_EXISTS; }
-static int actionRenameOver(void){ return cs_vaultRename("autre", "perso") != CS_ERR_EXISTS; }
+static int actionRenameOver(void){ return cs_vaultRename("autre", "perso", NULL) != CS_ERR_EXISTS; }
 static int testFaultExisting(void){
     // La vérification « ce nom est déjà pris » qui échoue ne doit jamais faire écraser le vault
     return sweep(1 << FAIL_MEMORY, prepareTwo, actionCopyOver, persoIntact) || sweep(1 << FAIL_MEMORY, prepareTwo, actionRenameOver, persoIntact);
 }
 
-static int actionRename(void){ return cs_vaultRename("perso", "nouveau") != CS_OK; }
+static int actionRename(void){ return cs_vaultRename("perso", "nouveau", NULL) != CS_OK; }
 static int verifyRename(int state){
     (void)state;   // le fichier peut être renommé et default_vault pas changé : le contenu doit être sous un des deux noms
     return vaultAlreadyCreated("perso", NULL) == 1 ? persoIntact(0) : vaultHolds("nouveau", MASTER, "Google", "main", "mdpGoogle");
 }
 static int testFaultRename(void){ return sweep(ALL_FAULTS, preparePerso, actionRename, verifyRename); }
+
+// Sauvegardes : quelle que soit la panne, chacune s'ouvre toujours avec l'un des deux mots de passe
+static int backupsOpen(const char* vault, const char* password, const char* other){
+    char** names = NULL;
+    size_t count = 0;
+    int ok = getAllBackupsFromVault(backupPath(vault, NULL), &names, NULL, &count) == 0;
+    for(size_t i = 0; i < count && ok; i++){
+        char day[11];
+        snprintf(day, sizeof(day), "%.10s", names[i]);
+        ok = backupOpens(vault, day, password) || (other != NULL && backupOpens(vault, day, other));
+        if(!ok){
+            explain("%s ne s'ouvre plus", day);
+        }
+    }
+    bt_deepFree(count, (void**)names);
+    return ok;
+}
+
+// perso (rempli), deux anciennes sauvegardes, et deux gardées au maximum : la copie du jour efface la plus vieille
+// setBackups en dernier : il fait oublier la conf gardée en mémoire, qui serait comptée par sweep
+static int prepareBackups(void){
+    return restoreVault("perso", 1) || addBackup("perso", "2020-01-01") || addBackup("perso", "2020-01-02") || setBackups(2);
+}
+static int prepareNewBackup(void){ return prepareBackups() || changePerso() || setBackups(2); }   // vault modifié depuis la dernière copie
+static int actionBackup(void){ return createBackup("perso"); }
+static int verifyBackup(int state){
+    return persoIntact(0) && backupsOpen("perso", MASTER, NULL) && exists(backupPath("perso", "2020-01-02")) && (state != 0 || countBackups("perso") == 2);
+}
+static int testFaultBackup(void){ return sweep(ALL_FAULTS, prepareNewBackup, actionBackup, verifyBackup); }
+
+static int prepareRestore(void){ return prepareBackups() || restoreVault("perso", 0); }   // le vault actuel est vide
+static int actionRestore(void){ return restorBackup("perso", "2020-01-01", MASTER); }
+static int verifyRestore(int state){
+    return backupsOpen("perso", MASTER, NULL) && countBackups("perso") == 2 && vaultHolds("perso", MASTER, NULL, NULL, NULL) &&
+           (state == 0) == vaultHolds("perso", MASTER, "Google", "main", "mdpGoogle");
+}
+static int testFaultRestore(void){ return sweep(ALL_FAULTS, prepareRestore, actionRestore, verifyRestore); }
+
+static int actionBackupPassword(void){ return changePasswordBackups("perso", MASTER, NEW_PASSWORD, 1); }
+static int verifyBackupPassword(int state){
+    return countBackups("perso") == 2 && (state == 0 ? backupsOpen("perso", NEW_PASSWORD, NULL) : backupsOpen("perso", NEW_PASSWORD, MASTER));
+}
+static int testFaultBackupPassword(void){ return sweep(ALL_FAULTS, prepareBackups, actionBackupPassword, verifyBackupPassword); }
+
+static int actionBackupRename(void){ return renameBackups("perso", "café"); }
+static int verifyBackupRename(int state){ return countBackups(state == 0 ? "café" : "perso") == 2 && countBackups(state == 0 ? "perso" : "café") == -1; }
+static int actionBackupErase(void){ return eraseAllBackups("perso"); }
+static int verifyBackupErase(int state){ return persoIntact(0) && (state != 0 || countBackups("perso") == -1); }
+static int testFaultBackupFolder(void){
+    return sweep(ALL_FAULTS, prepareBackups, actionBackupRename, verifyBackupRename) || sweep(ALL_FAULTS, prepareBackups, actionBackupErase, verifyBackupErase);
+}
 
 // Le contenu en mémoire (sans fichier) : la racine reste un vault valide après n'importe quelle panne
 static JsonValue apiRoot;
@@ -3239,7 +3617,7 @@ static int actionTyping(void){
     if(freopen("frappe.txt", "r", stdin) == NULL){
         return 1;
     }
-    int state = bt_fgetss(&pwd);
+    int state = bt_fgetss(&pwd, 0);
     int ok = state == 0 ? same(pwd, "mdpé") : pwd == NULL;
     free(pwd);
     return ok ? state : -1;
@@ -3426,7 +3804,7 @@ static int testCliGeneral(void){
 
 static int testCliHelp(void){
     const char* commands[] = {"create", "crt", "delete", "dlt", "modify", "mdf", "show", "shw", "generate", "gen", "init", "vaults",
-                              "password", "decrypt", "encrypt", "remove", "rename", "copy", "config", "log"};
+                              "password", "decrypt", "encrypt", "remove", "rename", "copy", "backups", "restore", "config", "log"};
     for(size_t i = 0; i < COUNT(commands); i++){
         RUN("", commands[i], "--help");
         CHECK_TEXT(cliCode == 0 && strstr(shown, "Help") != NULL && strstr(shown, "cshield ") != NULL, commands[i]);
@@ -3704,6 +4082,42 @@ static int testCliRemove(void){
     return 0;
 }
 
+static int testCliBackups(void){
+    CHECK(prepareCli() == 0 && setBackups(5) == 0);
+    CLI(0, "No backup of 'perso'", "", "backups", "perso");
+    CLI(1, "Wrong password", "faux\n", "shw");
+    CHECK(!exists("vaults/.backups"));   // pas de copie si le vault ne s'ouvre pas
+    CLI(0, "Google", OPEN, "shw");
+    CLI(0, "perso - 1 backup", "", "backups", "perso");
+    CLI(1, "usage : cshield backups", "", "backups");
+    CLI(1, "Invalid vault name", "", "backups", "../x");
+
+    char day[11];
+    snprintf(day, sizeof(day), "%s", lastBackup("perso"));
+    CHECK(changePerso() == 0);
+    CLI(1, "usage : cshield restore", "", "restore", "perso");
+    CLI(1, "Invalid date", "", "restore", "perso", "../../perso");
+    CLI(1, "canceled", OPEN "n\n", "restore", "perso", day);
+    CLI(1, "Wrong password", "faux\ny\n", "restore", "perso", day);
+    CLI(1, "No backup of 'perso' on 2001-01-01", OPEN "y\n", "restore", "perso", "2001-01-01");
+    CHECK(vaultHolds("perso", MASTER, "Steam", "main", "s3"));
+    CLI(0, "successfully restored", OPEN "y\n", "restore", "perso", day);
+    CHECK(vaultHolds("perso", MASTER, "Google", "main", "mdpGoogle") && !vaultHolds("perso", MASTER, "Steam", "main", "s3"));
+    CHECK(remove("vaults/perso.cshield") == 0);
+    CLI(0, "successfully restored", OPEN "y\n", "restore", "perso", day);   // vault perdu
+
+    // Les sauvegardes suivent le vault : nom, mot de passe, suppression
+    CLI(0, "successfully renamed", "", "rename", "perso", "café");
+    CHECK(countBackups("perso") == -1 && countBackups("café") == 1);
+    CLI(0, "successfully changed", OPEN NEW_PASSWORD "\n" NEW_PASSWORD "\n", "password", "--vault", "café");
+    CHECK(backupOpens("café", day, NEW_PASSWORD) && !backupOpens("café", day, MASTER));
+    CLI(1, "canceled", NEW_PASSWORD "\nn\n", "remove", "café");
+    CHECK(countBackups("café") == 1);
+    CLI(0, "The backups of 'café' have been successfully safe-erased", NEW_PASSWORD "\ny\n\n", "remove", "café");
+    CHECK(countBackups("café") == -1);
+    return 0;
+}
+
 static int testCliNewerVault(void){
     CHECK(writeText("vaults/futur.cshield", "{\"version\":99.0,\"apps\":{}}") == 0 && AES_GCM_Encrypt_File("vaults/futur.cshield", MASTER, 1) == AES_OK);
     CLI(1, "newer version of CShield", OPEN, "shw", "--vault", "futur");
@@ -3923,6 +4337,7 @@ static const Test LIST[] = {
     {"INPUT", "Password from a pipe", testReadPassword},
     {"INPUT", "3000 characters password", testLongPassword},
     {"INPUT", "No copy of the password left", testPasswordNotLeft},
+    {"INPUT", "Password strength", testPasswordScore},
     {"INPUT", "Yes, no and default answer", testValidation},
     {"INPUT", "Reading a line", testReadLine},
     {"INPUT", "Hidden password in a terminal", testTerminalPassword},
@@ -3990,6 +4405,17 @@ static const Test LIST[] = {
     {"VAULT", "Named pipe refused", testVaultPipe},
     {"VAULT", "Locked file, vault intact", testVaultLocked},
 
+    {"BACKUP", "One copy a day", testBackupCreate},
+    {"BACKUP", "Copy impossible, vault intact", testBackupImpossible},
+    {"BACKUP", "Only the newest are kept", testBackupNewest},
+    {"BACKUP", "Unchanged vault, no new copy", testBackupUnchanged},
+    {"BACKUP", "List of backups", testBackupList},
+    {"BACKUP", "Erasing the backups of a vault", testBackupErase},
+    {"BACKUP", "Renaming a vault", testBackupRename},
+    {"BACKUP", "Changing the master password", testBackupPassword},
+    {"BACKUP", "Restoring", testBackupRestore},
+    {"BACKUP", "From the GUI", testBackupSession},
+
     {"DISPLAY", "Messages and prompts", testMessages},
     {"DISPLAY", "Frames aligned at any width", testBoxes},
     {"DISPLAY", "Simple mode is plain ASCII", testSimpleBoxes},
@@ -4018,6 +4444,11 @@ static const Test LIST[] = {
     {"FAULTS FILES", "Copying a vault", testFaultCopy},
     {"FAULTS FILES", "Never over an existing vault", testFaultExisting},
     {"FAULTS FILES", "Renaming a vault", testFaultRename},
+
+    {"FAULTS BACKUP", "Making a backup", testFaultBackup},
+    {"FAULTS BACKUP", "Restoring a backup", testFaultRestore},
+    {"FAULTS BACKUP", "Changing the password of backups", testFaultBackupPassword},
+    {"FAULTS BACKUP", "Renaming and erasing backups", testFaultBackupFolder},
 
     {"FAULTS OTHER", "Saving the config", testFaultConf},
     {"FAULTS OTHER", "Changing the default vault", testFaultDefaultVault},
@@ -4057,6 +4488,7 @@ static const Test LIST[] = {
     {"CLI VAULTS", "copy and rename", testCliCopyRename},
     {"CLI VAULTS", "decrypt and encrypt", testCliDecryptEncrypt},
     {"CLI VAULTS", "remove", testCliRemove},
+    {"CLI VAULTS", "backups and restore", testCliBackups},
     {"CLI VAULTS", "Vault from a newer CShield", testCliNewerVault},
     {"CLI VAULTS", "Damaged vault", testCliDamagedVault},
     {"CLI VAULTS", "Files readable by the owner only", testCliPermissions},

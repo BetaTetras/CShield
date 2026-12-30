@@ -1246,6 +1246,80 @@ int bt_boxVaults(char** names,const size_t* sizes,size_t nbOfVaults){
     return 0;
 }
 
+///////////////////////////// Sauvegardes d'un vault (cshield backups)
+
+int bt_boxBackups(const char* vault,char** names,const size_t* sizes,size_t nbOfBackups){
+    if(vault == NULL || ((names == NULL || sizes == NULL) && nbOfBackups > 0)){
+        LOG_ERROR("Corrupted pointer (vault == NULL or names == NULL or sizes == NULL)");
+        return 1;
+    }
+    initConsole();
+    if(nbOfBackups == 0){
+        print_INF("No backup of '%s'",vault);
+        return 0;
+    }
+
+    char text[32];
+    size_t sizeW = boxCols("Size");
+    size_t total = 0;
+    for(size_t i=0;i<nbOfBackups;i++){
+        boxFormatSize(sizes[i],text,sizeof(text));
+        boxWiden(&sizeW,boxCols(text));
+        total += sizes[i];
+    }
+
+    BoxTable t = {0};
+    t.nbOfCols = 3;
+    t.cols[0].header = "Date";
+    t.cols[0].w = 10;           // "2026-12-30"
+    t.cols[1].header = "Age";
+    t.cols[1].w = 9;            // "9999 days"
+    t.cols[2].header = "Size";
+    t.cols[2].w = sizeW;
+    boxSetGradient(&t,(BoxRgb){95,195,235},(BoxRgb){165,160,245});      // bleu ciel -> lavande
+
+    char tail[96];
+    boxFormatSize(total,text,sizeof(text));
+    snprintf(tail,sizeof(tail)," - %llu %s - %s",(unsigned long long)nbOfBackups,boxPlural(nbOfBackups,"backup","backups"),text);
+    size_t avail = boxFitTitle(&t,boxCols(vault) + boxCols(tail),boxMaxWidth());
+    boxPutTableHead(&t,vault,tail,avail,2);
+
+    // Les noms des sauvegardes sont en date locale : aujourd'hui aussi
+    char today[11] = "";
+    time_t now = time(NULL);
+    struct tm* local = localtime(&now);
+    if(local != NULL){
+        strftime(today,sizeof(today),"%Y-%m-%d",local);
+    }
+
+    for(size_t i=0;i<nbOfBackups;i++){
+        boxRowStart();
+        boxFg(boxRowTint(t.cols[0].tint,i),0);
+        snprintf(text,sizeof(text),"%.10s",names[i]);       // sans ".cshield"
+        boxPutCell(text,t.cols[0].w);
+
+        long age = boxDayNumber(today) - boxDayNumber(names[i]);
+        if(boxDayNumber(names[i]) < 0 || age < 0){
+            snprintf(text,sizeof(text),"-");                // date impossible ou dans le futur
+        }else if(age == 0){
+            snprintf(text,sizeof(text),"today");
+        }else{
+            snprintf(text,sizeof(text),"%ld %s",age,boxPlural((unsigned long long)age,"day","days"));
+        }
+        boxRowSep();
+        boxFg(boxRowTint(t.cols[1].tint,i),0);
+        boxPutCell(text,t.cols[1].w);
+
+        boxRowSep();
+        boxFg(boxRowTint(t.cols[2].tint,i),0);
+        boxFormatSize(sizes[i],text,sizeof(text));
+        boxPutRight(text,t.cols[2].w);
+        boxRowEnd();
+    }
+    boxTableRule(&t,"└","┴","┘");
+    return 0;
+}
+
 ///////////////////////////// Liste des apps (bt_boxApps) et historique des mots de passe (bt_boxPwdHistory)
 
 int bt_boxApps(const CShieldAppInfo* apps,size_t nbOfApps){

@@ -48,6 +48,12 @@ int bt_boxWordMatching(const CShieldEntry* entries,size_t nbOfEntries,int show,c
 // Renvoie 0 si tout va bien, 1 si names ou sizes est NULL alors que nbOfVaults > 0 (écrit dans error.log).
 int bt_boxVaults(char** names,const size_t* sizes,size_t nbOfVaults);
 
+// Sauvegardes d'un vault (cshield backups) : colonnes Date, Age (« today », « 1 day », « 12 days ») et Size (alignée à droite).
+// names[i] est le nom du fichier (« 2026-12-30.cshield », seule la date est affichée), sizes[i] sa taille en octets. L'ordre est gardé.
+// Avec nbOfBackups = 0, écrit un simple message (pas de boîte).
+// Renvoie 0 si tout va bien, 1 si vault est NULL, ou si names ou sizes est NULL alors que nbOfBackups > 0 (écrit dans error.log).
+int bt_boxBackups(const char* vault,char** names,const size_t* sizes,size_t nbOfBackups);
+
 // Liste des apps (shw sans filtre) : colonnes App, Entries (alignée à droite), IDs et Updated. Dégradé émeraude vers vert
 // d'eau de colonne en colonne, une ligne sur deux légèrement plus sombre. Les IDs sont séparés par « , » et coupés avec « … ».
 // Une app vide (nbOfEntries = 0) affiche 0, « - » et « - ». Si le terminal est trop étroit, la colonne IDs est retirée.

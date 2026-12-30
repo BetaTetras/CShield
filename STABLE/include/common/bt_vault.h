@@ -22,6 +22,9 @@ int getVaultPathFromName(char** destPath,const char* vaultName);
 int parseVaultName(char** dest,const char* src);
 int readVault(uint8_t** dest,size_t* size,const char* path);
 int writeVault(const uint8_t* src,const size_t size,const char* path);
+// 0 si les deux fichiers sont identiques, 1 s'ils sont différents, -1 en cas d'erreur (écrite dans error.log).
+// Compare les fichiers chiffrés : un vault réenregistré est différent, même si son contenu n'a pas changé.
+int compareVault(const char* vaultPath1,const char* vaultPath2);
 int getAllVaultNameAndSize(char*** dest,size_t** sizes,size_t* numberOfSize);
 int getSizeFromPath(char* path,size_t* dest);
 // Écrase le fichier par des zéros puis le supprime. 0 OK, 1 fichier toujours présent, 2 supprimé sans écrasement complet

@@ -59,6 +59,10 @@ Name: "addtopath"; Description: "Add the ""cshield"" command (command-line versi
 [Files]
 Source: "{#Root}\dist\CShield\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[InstallDelete]
+; DLL d'OpenSSL 3 de la v0.4, remplacée par celle d'OpenSSL 4
+Type: files; Name: "{app}\libcrypto-3-x64.dll"
+
 [Icons]
 Name: "{autoprograms}\CShield {#Edition}"; Filename: "{app}\cshield-gui.exe"; Comment: "Password manager"
 Name: "{autodesktop}\CShield {#Edition}"; Filename: "{app}\cshield-gui.exe"; Tasks: desktopicon

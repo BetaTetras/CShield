@@ -26,7 +26,9 @@ char* cs_formatDate(const char* iso,gboolean withYear){
     if(iso == NULL){
         return NULL;
     }
-    GDateTime* utc = g_date_time_new_from_iso8601(iso,NULL);
+    GTimeZone* here = g_time_zone_new_local();
+    GDateTime* utc = g_date_time_new_from_iso8601(iso,here);
+    g_time_zone_unref(here);
     if(utc == NULL){
         return g_strdup(iso);
     }

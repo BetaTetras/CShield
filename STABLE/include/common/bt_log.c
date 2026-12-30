@@ -1,6 +1,7 @@
 #include <stdint.h> 
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 
 #ifdef _WIN32
@@ -267,8 +268,14 @@ int parseErrorLogLine(CShieldLogError* error,char* line){
         len --;
     }
 
-    int sep = bt_strchrxt(line,'-',3);
-    if(sep < 34 || line[0] != '[' || line[20] != ']' || (size_t)sep + 2 > len - 1){
+    // Séparateur entre l'emplacement et la raison : "() - ", écrit juste après le nom de la fonction.
+    // Compter les '-' ne suffit pas : le chemin du fichier peut en contenir.
+    const char* end = strstr(line,"() - ");
+    if(end == NULL){
+        return 2;
+    }
+    int sep = (int)(end - line) + 3;      // position du '-' dans "() - "
+    if(sep < 34 || line[0] != '[' || line[20] != ']' || line[22] != '-' || (size_t)sep + 2 > len - 1){
         return 2;
     }
 
@@ -278,9 +285,8 @@ int parseErrorLogLine(CShieldLogError* error,char* line){
         LOG_ERROR("Error while copying a part of the log error (date)");
         return 1;
     }
-    // Where : entre " - Error : " (3e '-') et sep (4e '-'). Le 3e existe forcément puisque sep a été trouvé.
-    size_t dashError = (size_t)bt_strchrxt(line,'-',2);
-    state = bt_strcpybxy(&error->where,line,dashError+10,(size_t)sep-2);
+    // Where : entre "- Error : " (son '-' est en 22, vérifié plus haut) et sep
+    state = bt_strcpybxy(&error->where,line,32,(size_t)sep-2);
     if(state){
         LOG_ERROR("Error while copying a part of the log error (where)");
         return 1;

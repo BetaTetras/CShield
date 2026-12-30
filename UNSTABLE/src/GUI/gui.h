@@ -86,11 +86,13 @@ typedef void (*CsJobDone)(CsStatus status,gpointer data);
 typedef CsStatus (*CsWork)(gpointer data);              // tourne dans un thread : n'appelle jamais GTK
 void cs_runWork(CsWork work,CsJobDone done,gpointer data);    // travail long (PBKDF2) en arrière-plan, done ensuite
 void cs_runSave(CsJobDone done,gpointer data);          // sauvegarde le vault en arrière-plan
-void cs_runChangePassword(char* newPassword,CsJobDone done,gpointer data);    // newPassword : pris en charge (effacé puis libéré)
+// newPassword : pris en charge (effacé puis libéré). *backupsFailed : 1 si une sauvegarde garde l'ancien mot de passe
+void cs_runChangePassword(char* newPassword,int* backupsFailed,CsJobDone done,gpointer data);
 void cs_runCreateVault(const char* name,char* password,CsJobDone done,gpointer data);  // password : pris en charge
 void cs_toast(const char* message);
 AdwToast* cs_toastNew(const char* message);              // notification en texte brut (pas de balisage)
 const char* cs_statusMessage(CsStatus status);
+char* cs_formatSize(guint64 bytes);                      // "1.2 kB" (g_free)
 void cs_showVaults(void);
 void cs_refreshVaultList(void);
 void cs_showUnlock(const char* vault);
@@ -109,7 +111,8 @@ void cs_viewRefresh(const char* app,const char* id);    // relit le vault et sé
 void cs_viewFocusSearch(void);
 void cs_viewFocusDefault(void);                       // ligne sélectionnée, sinon la recherche
 void cs_viewCopySelectedPassword(void);
-char* cs_formatDate(const char* iso,gboolean withYear);  // "2026-12-14T09:00:00Z" -> "Dec 14, 2026" (à libérer avec g_free)
+// "2026-12-14T09:00:00Z" -> "Dec 14, 2026" (g_free). Sans "Z" à la fin, c'est déjà l'heure d'ici : le jour ne change pas
+char* cs_formatDate(const char* iso,gboolean withYear);
 char* cs_passwordMarkup(const char* pwd);                // mot de passe coloré (chiffres, symboles) : effacer puis libérer
 void cs_toastCopied(const char* what);                   // "<what> copied, cleared in N s" + bouton "Clear Now"
 
@@ -127,11 +130,14 @@ GtkWidget* cs_addErrorGroup(GtkWidget* page);          // étiquette d'erreur en
 void cs_setError(GtkWidget* label,const char* message);
 AdwDialog* cs_formDialog(const char* title,const char* actionLabel,GtkWidget** actionButton,GtkWidget* content);
 GtkWidget* cs_passwordRow(const char* title);          // Entrée = bouton d'action
+GtkWidget* cs_strengthRow(GtkWidget* pwdRow);           // force du mot de passe : à ajouter juste après pwdRow
 GtkWidget* cs_entryRow(const char* title);
 
 /* gui_manage.c : tout ce que la CLI sait faire en plus */
 void cs_dialogRenameVault(const char* vault);           // cshield rename
 void cs_dialogCopyVault(const char* vault);             // cshield copy
+void cs_dialogBackups(const char* vault);               // cshield backups
+void cs_dialogRestoreBackup(const char* vault,const char* date);   // cshield restore (date : "2026-12-30")
 void cs_dialogExportVault(const char* vault);           // cshield decrypt
 void cs_dialogImportVault(void);                        // cshield encrypt [-e] [-r]
 void cs_dialogRemoveVault(const char* vault);           // cshield remove

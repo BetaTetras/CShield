@@ -35,7 +35,7 @@ BUILD = build
 CLI   = cshield$(EXE)
 
 # Les fichiers include/common/bt_<nom>.c : pour en ajouter un, mettre son nom ici
-COMMON  = string memory conf vault input pwdgen log api printf box help
+COMMON  = string memory conf vault backup input password pwdgen log api printf box help
 # Un header modifié recompile tout ce qui peut l'inclure
 HEADERS = $(wildcard include/common/*.h) include/CSON/cson.h
 

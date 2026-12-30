@@ -73,3 +73,11 @@ button.cs-tag:hover { background-color: alpha(@accent_color, 0.22); }
 
 /* Choix du mode de recherche, à côté de "RESULTS" */
 .cs-search-mode > button { min-height: 22px; padding: 0 6px; font-size: 0.82em; }
+
+/* Force du mot de passe, sous le champ : chaque barre et son nom prennent la couleur de leur niveau (updateAccent, gui_main.c) */
+.cs-strength     { padding: 12px 20px 10px 20px; color: alpha(@window_fg_color, 0.55); }
+.cs-strength-bar { min-height: 4px; border-radius: 2px; background-color: alpha(@window_fg_color, 0.20); }
+.cs-weak    > .cs-strength-bar,
+.cs-medium  > .cs-strength-bar,
+.cs-strong  > .cs-strength-bar,
+.cs-extreme > .cs-strength-bar { background-color: currentColor; }

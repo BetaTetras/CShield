@@ -134,7 +134,7 @@ int cs_setupIfNeeded(void){
 
     // 4. On set up une conf
     // Même conf.json que setUp de cli.c
-    char confJson[] = "{\"version\":" VERSION_CSHIELD_STR ",\"default_vault\":\"\",\"vaults_dir_path\":\"\",\"log_action\":false,\"log_action_path\":\"\",\"pbkdf2_iterations\":600000,\"fancy\":true,\"generator\":{\"length\":20,\"uppercase\":true,\"lowercase\":true,\"digits\":true,\"symbols\":true}}";
+    char confJson[] = "{\"version\":" VERSION_CSHIELD_STR ",\"default_vault\":\"\",\"vaults_dir_path\":\"\",\"log_action\":false,\"log_action_path\":\"\",\"pbkdf2_iterations\":600000,\"fancy\":true,\"backups\":5,\"generator\":{\"length\":20,\"uppercase\":true,\"lowercase\":true,\"digits\":true,\"symbols\":true}}";
     JsonValue conf = initCson(confJson);
     if(conf.type != JSON_OBJECT){
         LOG_ERROR("Something went wrong during the initialisation of a JsonValue");
@@ -402,7 +402,10 @@ CsStatus cs_sessionSave(CsSession* s,int pbkdf2Iterations){
     return CS_OK;
 }
 
-CsStatus cs_sessionChangePassword(CsSession* s,const char* newPassword,int pbkdf2Iterations){
+CsStatus cs_sessionChangePassword(CsSession* s,const char* newPassword,int pbkdf2Iterations,int* backupsFailed){
+    if(backupsFailed != NULL){
+        *backupsFailed = 0;
+    }
     if(s == NULL || newPassword == NULL){
         LOG_ERROR("Corrupted pointer (s or newPassword == NULL)");
         return CS_ERR_SYSTEM;
@@ -423,8 +426,13 @@ CsStatus cs_sessionChangePassword(CsSession* s,const char* newPassword,int pbkdf
         s->pwd = old;
         return status;
     }
-    wipeAndFree(old);
     bt_logAction(ACTION_VAULT_PWD,s->vault,1);
+
+    // Le vault est changé : ses sauvegardes suivent, il faut encore l'ancien mot de passe pour les ouvrir
+    if(changePasswordBackups(s->vault,old,s->pwd,pbkdf2Iterations) && backupsFailed != NULL){
+        *backupsFailed = 1;
+    }
+    wipeAndFree(old);
     return CS_OK;
 }
 
@@ -845,9 +853,12 @@ int cs_eraseJsonFile(const char* jsonPath){
     return state;
 }
 
-CsStatus cs_vaultRemove(const char* vault,const char* password,const char* newDefault,int* notOverwritten){
+CsStatus cs_vaultRemove(const char* vault,const char* password,const char* newDefault,int* notOverwritten,int* backupsFailed){
     if(notOverwritten != NULL){
         *notOverwritten = 0;
+    }
+    if(backupsFailed != NULL){
+        *backupsFailed = 0;
     }
     CsStatus status = existingVault(vault);
     if(status != CS_OK){
@@ -894,6 +905,10 @@ CsStatus cs_vaultRemove(const char* vault,const char* password,const char* newDe
     }
     bt_logVaultAction(ACTION_REMOVE,vault,NULL);
 
+    if(eraseAllBackups(vault) && backupsFailed != NULL){
+        *backupsFailed = 1;
+    }
+
     if(isDefault){
         char* copy = duplicate(nextDefault);
         if(copy == NULL){
@@ -912,7 +927,10 @@ CsStatus cs_vaultRemove(const char* vault,const char* password,const char* newDe
     return CS_OK;
 }
 
-CsStatus cs_vaultRename(const char* oldName,const char* newName){
+CsStatus cs_vaultRename(const char* oldName,const char* newName,int* backupsFailed){
+    if(backupsFailed != NULL){
+        *backupsFailed = 0;
+    }
     CsStatus status = existingVault(oldName);
     if(status != CS_OK){
         return status;
@@ -929,6 +947,10 @@ CsStatus cs_vaultRename(const char* oldName,const char* newName){
         return CS_ERR_SYSTEM;
     }
     bt_logVaultAction(ACTION_RENAME,oldName,newName);
+
+    if(renameBackups(oldName,newName) && backupsFailed != NULL){
+        *backupsFailed = 1;
+    }
 
     // Seulement maintenant que le fichier est renommé : sinon la conf pointerait vers un vault absent
     if(isDefault){
@@ -963,6 +985,39 @@ CsStatus cs_vaultCopy(const char* vault,const char* newName){
         return CS_ERR_SYSTEM;
     }
     bt_logVaultAction(ACTION_COPY,vault,newName);
+    return CS_OK;
+}
+
+CsStatus cs_vaultRestore(const char* vault,const char* date,const char* password){
+    if(vault == NULL || date == NULL || password == NULL){
+        LOG_ERROR("Corrupted pointer (vault, date or password == NULL)");
+        return CS_ERR_SYSTEM;
+    }
+    if(!isValidVaultName(vault)){
+        return CS_ERR_INVALID_NAME;
+    }
+    if(password[0] == '\0'){
+        return CS_ERR_EMPTY_PASSWORD;
+    }
+
+    char* pwd = duplicate(password);         // restorBackup prend un char* : copie, effacée juste après
+    if(pwd == NULL){
+        LOG_ERROR("Memory allocation failed (duplicate)");
+        return CS_ERR_SYSTEM;
+    }
+    int state = restorBackup(vault,date,pwd);
+    wipeAndFree(pwd);
+
+    if(state == 2){
+        return CS_ERR_NOT_FOUND;
+    }
+    if(state == 3){
+        bt_logAction(ACTION_WRONG_PWD,vault,1);
+        return CS_ERR_BAD_PASSWORD;
+    }
+    if(state != 0){
+        return CS_ERR_SYSTEM;
+    }
     return CS_OK;
 }
 

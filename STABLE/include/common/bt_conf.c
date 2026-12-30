@@ -24,6 +24,8 @@
 #include "bt_printf.h"
 #include "bt_memory.h"
 
+#define DEFAULT_BACKUPS_NUMBER 5
+
 static int getLoadedConf(JsonValue* dest);
 static void forgetLoadedConf(void);
 static const JsonValue* getConfValue(const JsonValue* parent,char* key,JsonType type);
@@ -373,12 +375,17 @@ int readConfStruct(CShieldConf* conf){
     }else{
         conf->pbkdf2_iterations = (int)iterations;
     }
+
+    if(getBackups(&conf->backups)){
+        bt_freeCShieldConf(conf);
+        return 1;
+    }
     return 0;
 }
 
 
 // cshield <commande> --default_vault <name> --vaults_dir_path <path> --log_action <true|false> --log_action_path <path>
-//                    --pbkdf2_iterations <n> --fancy <true|false>
+//                    --pbkdf2_iterations <n> --fancy <true|false> --backups <0-100>
 //                    --length <n> --uppercase|--lowercase|--digits|--symbols <true|false>
 // conf part des valeurs actuelles de conf.json : seuls les paramètres donnés les remplacent.
 // --default_vault "" : plus de vault par défaut. --pbkdf2_iterations : au moins PBKDF2_MIN_ITERATIONS.
@@ -393,6 +400,7 @@ int fillUpConfFromARGV(CShieldConf* conf,char* argv[],int argc){
     int paramLogActionPath = 0;
     int paramPbkdf2 = 0;
     int paramFancy = 0;
+    int paramBackups = 0;
     int length = 0;
     int uppercase = 0;
     int lowercase = 0;
@@ -464,6 +472,16 @@ int fillUpConfFromARGV(CShieldConf* conf,char* argv[],int argc){
                 ret = 1;
             }else{
                 conf->fancy = number;
+            }
+        }else if(bt_strcmp("--backups",flag) == 0){
+            value = confFlagValue(argv,argc,&i,&paramBackups,0);
+            if(value == NULL){
+                ret = 1;
+            }else if(bt_strtoi(value,&number) != 0 || number < 0 || number > 100){     // 0 : pas de sauvegarde
+                print_WRN("'%s' must be between 0 and 100 (got '%s')",flag,value);
+                ret = 1;
+            }else{
+                conf->backups = number;
             }
         }else if(bt_strcmp("--length",flag) == 0){
             value = confFlagValue(argv,argc,&i,&length,0);
@@ -601,12 +619,12 @@ int writeConf(const JsonValue* newConf){
 int setUpNewConf(CShieldConf newConf){
 
     JsonValue conf,gen;
-    JsonValue version_v,default_vault_v,vaults_dir_path_v,log_action_v,log_action_path_v,pbkdf2_iterations_v,fancy_v;
+    JsonValue version_v,default_vault_v,vaults_dir_path_v,log_action_v,log_action_path_v,pbkdf2_iterations_v,fancy_v,backups_v;
     JsonValue length_v,uppercase_v,lowercase_v,digits_v,symbols_v;
 
     // Tout part de JSON_NULL (freeValue ne fait rien dessus) : un seul bt_multiFreeValue à la fin, où que l'erreur arrive
     JsonValue* allValues[] = {&conf,&gen,&version_v,&default_vault_v,&vaults_dir_path_v,&log_action_v,&log_action_path_v,
-                              &pbkdf2_iterations_v,&fancy_v,&length_v,&uppercase_v,&lowercase_v,&digits_v,&symbols_v};
+                              &pbkdf2_iterations_v,&fancy_v,&backups_v,&length_v,&uppercase_v,&lowercase_v,&digits_v,&symbols_v};
     for(size_t i=0;i<sizeof(allValues)/sizeof(allValues[0]);i++){
         newJsonNull(allValues[i]);
     }
@@ -621,7 +639,8 @@ int setUpNewConf(CShieldConf newConf){
              newJsonBool(&log_action_v,newConf.log_action) ||
              newJsonString(&log_action_path_v,newConf.log_action_path) ||
              newJsonNumber(&pbkdf2_iterations_v,newConf.pbkdf2_iterations) ||
-             newJsonBool(&fancy_v,newConf.fancy)){
+             newJsonBool(&fancy_v,newConf.fancy) ||
+             newJsonNumber(&backups_v,newConf.backups)){
         LOG_ERROR("Something happened while initializing the values of the conf");
         ret = 1;
     }else if(newJsonNumber(&length_v,newConf.gen.length) ||
@@ -637,6 +656,10 @@ int setUpNewConf(CShieldConf newConf){
         pbkdf2_iterations_v.value.integer = 600000;
     }
 
+    if(backups_v.value.integer < 0 || backups_v.value.integer > 100){
+        backups_v.value.integer = DEFAULT_BACKUPS_NUMBER;
+    }
+
     // addToObject ajoute une COPIE : les valeurs d'origine sont libérées à la fin dans tous les cas
     char reason[128];
     char* tabOfKeyGen[] = {"length","uppercase","lowercase","digits","symbols"};
@@ -649,9 +672,9 @@ int setUpNewConf(CShieldConf newConf){
         }
     }
 
-    char* tabOfValueKey[] = {"version","default_vault","vaults_dir_path","log_action","log_action_path","pbkdf2_iterations","fancy","generator"};
-    JsonValue* tabOfValue[] = {&version_v,&default_vault_v,&vaults_dir_path_v,&log_action_v,&log_action_path_v,&pbkdf2_iterations_v,&fancy_v,&gen};
-    for(size_t i=0;i<8 && ret == 0;i++){
+    char* tabOfValueKey[] = {"version","default_vault","vaults_dir_path","log_action","log_action_path","pbkdf2_iterations","fancy","backups","generator"};
+    JsonValue* tabOfValue[] = {&version_v,&default_vault_v,&vaults_dir_path_v,&log_action_v,&log_action_path_v,&pbkdf2_iterations_v,&fancy_v,&backups_v,&gen};
+    for(size_t i=0;i<9 && ret == 0;i++){
         if(addToObject(conf.value.object,tabOfValueKey[i],*tabOfValue[i],i)){
             snprintf(reason,sizeof(reason),"Something happened while adding the key '%s' to the object conf",tabOfValueKey[i]);
             LOG_ERROR(reason);
@@ -663,8 +686,8 @@ int setUpNewConf(CShieldConf newConf){
         ret = 1;
     }
 
-    bt_multiFreeValue(14,&conf,&gen,&version_v,&default_vault_v,&vaults_dir_path_v,&log_action_v,&log_action_path_v,
-                      &pbkdf2_iterations_v,&fancy_v,&length_v,&uppercase_v,&lowercase_v,&digits_v,&symbols_v);
+    bt_multiFreeValue(15,&conf,&gen,&version_v,&default_vault_v,&vaults_dir_path_v,&log_action_v,&log_action_path_v,
+                      &pbkdf2_iterations_v,&fancy_v,&backups_v,&length_v,&uppercase_v,&lowercase_v,&digits_v,&symbols_v);
     return ret;
 }
 
@@ -737,6 +760,32 @@ int getPBKDF2Iterations(int* dest){
         return 3;
     }
     *dest = (int)iterations;
+    return 0;
+}
+
+int getBackups(int* dest){
+    if(dest == NULL){
+        LOG_ERROR("Corrupted pointer (dest == NULL)");
+        return 1;
+    }
+
+    // Conf illisible : une erreur, pas la valeur par défaut (createBackup effacerait des sauvegardes en trop)
+    JsonValue conf;
+    if(getLoadedConf(&conf) || conf.type != JSON_OBJECT){
+        LOG_ERROR("Impossible to read conf.json");
+        return 1;
+    }
+
+    // Clé absente (conf d'avant la 0.5) ou valeur impossible : valeur par défaut
+    *dest = DEFAULT_BACKUPS_NUMBER;
+    for(size_t i=0;i<conf.value.object->nbOfElement;i++){
+        if(bt_strcmp(conf.value.object->listeOfPair[i].key,"backups") == 0){
+            JsonValue value = conf.value.object->listeOfPair[i].value;
+            if(value.type == JSON_NUMBER && value.value.integer >= 0 && value.value.integer <= 100){
+                *dest = (int)value.value.integer;
+            }
+        }
+    }
     return 0;
 }
 

@@ -34,6 +34,7 @@
 .config/
 
 # ── Notes et essais perso ────────────────────────────────────
+/.dev/
 /UNSTABLE/.dev/
 /STABLE/.dev/
 # Patchs de récapitulatif (le contenu est déjà dans l'historique git)

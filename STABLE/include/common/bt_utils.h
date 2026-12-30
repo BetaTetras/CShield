@@ -6,7 +6,9 @@
 #include "bt_memory.h"
 #include "bt_conf.h"
 #include "bt_vault.h"
+#include "bt_backup.h"
 #include "bt_input.h"
+#include "bt_password.h"
 #include "bt_pwdgen.h"
 
 #endif

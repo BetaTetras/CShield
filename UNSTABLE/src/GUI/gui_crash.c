@@ -75,18 +75,6 @@ static void put(Out* o,const char* s){
     o->buf[o->len] = '\0';
 }
 
-// parseErrorLogLine coupe la ligne à son 4e '-' : la partie "fichier:ligne fonction()" ne doit pas en contenir
-static void putNoDash(Out* o,const char* s){
-    while(s != NULL && *s != '\0' && o->len < o->cap){
-        char c = *s++;
-        if(c == '-' || c == '\n' || c == '\r' || c == ' '){
-            c = '_';
-        }
-        o->buf[o->len++] = c;
-    }
-    o->buf[o->len] = '\0';
-}
-
 static void putHex(Out* o,uint64_t value){
     char tmp[19];
     int i = 18;
@@ -142,11 +130,11 @@ static void startLine(Out* o,const char* file,unsigned long line,const char* fun
     put(o,"[");
     putDate(o);
     put(o,"] - Error : ");
-    putNoDash(o,file);
+    put(o,file);
     put(o,":");
     putDec(o,line,1);
     put(o," ");
-    putNoDash(o,func);
+    put(o,func);
     put(o,"() - ");
 }
 

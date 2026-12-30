@@ -70,6 +70,11 @@ int bt_printInfo(void){
         displayText = "fancy (boxes)";
     }
     printf_RGB(96,165,250,"  %-14s","Display");printf_RGB(148,163,184,"%s",displayText);printf("\n");
+    if(conf.backups == 0){
+        printf_RGB(96,165,250,"  %-14s","Backups");printf_RGB(148,163,184,"off");printf("\n");
+    }else{
+        printf_RGB(96,165,250,"  %-14s","Backups");printf_RGB(148,163,184,"%d per vault",conf.backups);printf("\n");
+    }
     printf_RGB(96,165,250,"  %-14s","Length");printf_RGB(148,163,184,"%d characters",conf.gen.length);printf("\n");
     printf_RGB(96,165,250,"  %-14s","Characters");
     printf_RGB(148,163,184,"A-Z ");printYesNo(conf.gen.uppercase);printf("   ");
@@ -119,6 +124,8 @@ int bt_printHelpGeneral(void){
     printf_RGB(96,165,250,"  %-15s","remove");printf_RGB(148,163,184,"Safe-erase a vault");printf("\n");
     printf_RGB(96,165,250,"  %-15s","rename");printf_RGB(148,163,184,"Rename a vault");printf("\n");
     printf_RGB(96,165,250,"  %-15s","copy");printf_RGB(148,163,184,"Copy a vault");printf("\n");
+    printf_RGB(96,165,250,"  %-15s","backups");printf_RGB(148,163,184,"List the backups of a vault");printf("\n");
+    printf_RGB(96,165,250,"  %-15s","restore");printf_RGB(148,163,184,"Replace a vault by one of its backups");printf("\n");
     printf_RGB(148,163,184,"  Tools");printf("\n");
     printf_RGB(96,165,250,"  %-9s%-6s","generate","gen");printf_RGB(148,163,184,"Generate a password");printf("\n");
     printf_RGB(96,165,250,"  %-15s","config");printf_RGB(148,163,184,"Change the configuration");printf("\n");
@@ -267,6 +274,7 @@ int bt_printHelpConfig(void){
     printf_RGB(96,165,250,"  %-21s","--log_action_path");printf("%-14s","<file>");printf_RGB(148,163,184,"File of the action log");printf("\n");
     printf_RGB(96,165,250,"  %-21s","--pbkdf2_iterations");printf("%-14s","<number>");printf_RGB(148,163,184,"Key derivation cost (100000 minimum)");printf("\n");
     printf_RGB(96,165,250,"  %-21s","--fancy");printf("%-14s","true|false");printf_RGB(148,163,184,"Colors, or plain ASCII (old terminals)");printf("\n");
+    printf_RGB(96,165,250,"  %-21s","--backups");printf("%-14s","<number>");printf_RGB(148,163,184,"Backups kept per vault (0 to 100, 0 for none)");printf("\n");
     printf_RGB(148,163,184,"  Password generator");printf("\n");
     printf_RGB(96,165,250,"  %-21s","--length");printf("%-14s","<number>");printf_RGB(148,163,184,"Password length");printf("\n");
     printf_RGB(96,165,250,"  %-21s","--uppercase");printf("%-14s","true|false");printf_RGB(148,163,184,"Use A-Z");printf("\n");
@@ -293,9 +301,11 @@ int bt_printHelpVaults(void){
     printf_RGB(96,165,250,"  %-47s","cshield password [--vault <name>]");printf_RGB(148,163,184,"Change the master password");printf("\n");
     printf_RGB(96,165,250,"  %-47s","cshield decrypt <name>");printf_RGB(148,163,184,"Write the vault in clear (<name>.json)");printf("\n");
     printf_RGB(96,165,250,"  %-47s","cshield encrypt <file.json> <name> [-e] [-r]");printf_RGB(148,163,184,"Create a vault from a json file");printf("\n");
-    printf_RGB(96,165,250,"  %-47s","cshield remove <name>");printf_RGB(148,163,184,"Safe-erase a vault (asks the password)");printf("\n");
+    printf_RGB(96,165,250,"  %-47s","cshield remove <name>");printf_RGB(148,163,184,"Safe-erase a vault and its backups");printf("\n");
     printf_RGB(96,165,250,"  %-47s","cshield rename <old name> <new name>");printf_RGB(148,163,184,"Rename a vault");printf("\n");
     printf_RGB(96,165,250,"  %-47s","cshield copy <name> <new name>");printf_RGB(148,163,184,"Copy a vault (same password)");printf("\n");
+    printf_RGB(96,165,250,"  %-47s","cshield backups <name>");printf_RGB(148,163,184,"List the backups of a vault");printf("\n");
+    printf_RGB(96,165,250,"  %-47s","cshield restore <name> <YYYY-MM-DD>");printf_RGB(148,163,184,"Replace a vault by its backup of this day");printf("\n");
     printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
     printf_RGB(148,163,184,"  Examples");printf("\n");
     printf_RGB(74,222,128,"  cshield init perso");printf("\n");
@@ -307,11 +317,15 @@ int bt_printHelpVaults(void){
     printf_RGB(74,222,128,"  cshield remove perso2");printf("\n");
     printf_RGB(74,222,128,"  cshield rename perso work");printf("\n");
     printf_RGB(74,222,128,"  cshield copy work work_backup");printf("\n");
+    printf_RGB(74,222,128,"  cshield backups work");printf("\n");
+    printf_RGB(74,222,128,"  cshield restore work 2026-12-28");printf("\n");
     printf_RGB(148,163,184,"%s",HELP_RULE);printf("\n");
     print_INF("Name: not empty, not starting with '.' or '-', no / \\ : * ? \" < > |");
     print_INF("encrypt --erase (-e) overwrites then deletes the json file once the vault is created");
     print_INF("encrypt --replace (-r) overwrites an existing vault with the same name (after confirmation)");
     print_INF("copy keeps the vault encrypted: the copy opens with the same master password");
+    print_INF("A backup is made when a vault that changed is opened, once a day at most (config --backups <number> to keep more or less)");
+    print_INF("restore asks for the password of the backup, everything changed since that day is lost");
     return 0;
 }
 

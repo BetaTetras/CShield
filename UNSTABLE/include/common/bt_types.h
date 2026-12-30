@@ -3,7 +3,7 @@
 
 #include <stddef.h>
 
-#define VERSION_CSHIELD 0.4
+#define VERSION_CSHIELD 0.5
 
 // VERSION_CSHIELD écrite en texte ("0.4"), pour la coller dans une chaîne à la compilation.
 // Deux macros : la première remplace d'abord VERSION_CSHIELD par 0.4, la seconde le met entre guillemets.
@@ -90,6 +90,7 @@ typedef struct{
     char* log_action_path;
     int pbkdf2_iterations;
     int fancy;              // 1 : affichage en boîtes (bt_box*), 0 : affichage simple
+    int backups;
     GenParameter gen;
 }CShieldConf;
 

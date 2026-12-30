@@ -141,6 +141,61 @@ static GtkWidget* passwordRow(const char* title){
     return row;
 }
 
+/* Force du mot de passe, sous son champ : quatre barres, en couleur jusqu'au niveau de passwordScore (le même calcul
+   que la CLI). Champ vide : tout en gris. Les couleurs dépendent du thème : updateAccent (gui_main.c). */
+#define STRENGTH_LEVELS 4
+static const char* const strengthNames[STRENGTH_LEVELS] = {"Weak","Medium","Strong","Extreme"};
+static const char* const strengthClasses[STRENGTH_LEVELS] = {"cs-weak","cs-medium","cs-strong","cs-extreme"};
+
+static void updateStrength(GtkWidget* pwdRow,GtkWidget* strengthRow){
+    const char* pwd = gtk_editable_get_text(GTK_EDITABLE(pwdRow));
+    int level = -1;
+    if(pwd[0] != '\0'){
+        level = passwordScore((char*)pwd);     // ne modifie pas le texte
+    }
+    GtkWidget* part = gtk_widget_get_first_child(gtk_list_box_row_get_child(GTK_LIST_BOX_ROW(strengthRow)));
+    for(int i=0;i<STRENGTH_LEVELS && part != NULL;i++){
+        if(i <= level){
+            gtk_widget_add_css_class(part,strengthClasses[i]);
+        }else{
+            gtk_widget_remove_css_class(part,strengthClasses[i]);
+        }
+        part = gtk_widget_get_next_sibling(part);
+    }
+    // Pour les lecteurs d'écran, qui ne voient pas les couleurs
+    const char* name = "none";
+    if(level >= 0){
+        name = strengthNames[level];
+    }
+    char* label = g_strdup_printf("Password strength: %s",name);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(strengthRow),GTK_ACCESSIBLE_PROPERTY_LABEL,label,-1);
+    g_free(label);
+}
+
+// Ligne à ajouter juste après pwdRow, dans le même groupe : elle suit le texte de pwdRow toute seule
+static GtkWidget* strengthRow(GtkWidget* pwdRow){
+    GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+    gtk_box_set_homogeneous(GTK_BOX(box),TRUE);
+    gtk_widget_add_css_class(box,"cs-strength");
+    for(int i=0;i<STRENGTH_LEVELS;i++){
+        GtkWidget* part = gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
+        GtkWidget* bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL,0);
+        gtk_widget_add_css_class(bar,"cs-strength-bar");
+        GtkWidget* name = gtk_label_new(strengthNames[i]);
+        gtk_label_set_xalign(GTK_LABEL(name),0);
+        gtk_box_append(GTK_BOX(part),bar);
+        gtk_box_append(GTK_BOX(part),name);
+        gtk_box_append(GTK_BOX(box),part);
+    }
+    GtkWidget* row = adw_preferences_row_new();
+    gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row),box);
+    gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row),FALSE);
+    gtk_widget_set_focusable(row,FALSE);       // rien à y faire au clavier : Tab passe au champ suivant
+    g_signal_connect_object(pwdRow,"changed",G_CALLBACK(updateStrength),row,0);
+    updateStrength(pwdRow,row);
+    return row;
+}
+
 static GtkWidget* entryRow(const char* title){
     GtkWidget* row = adw_entry_row_new();
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),title);
@@ -160,6 +215,7 @@ AdwDialog* cs_formDialog(const char* title,const char* actionLabel,GtkWidget** a
     return dialog;
 }
 GtkWidget* cs_passwordRow(const char* title){ return passwordRow(title); }
+GtkWidget* cs_strengthRow(GtkWidget* pwdRow){ return strengthRow(pwdRow); }
 GtkWidget* cs_entryRow(const char* title){ return entryRow(title); }
 
 /* ---------- Nouvelle entrée / modification ---------- */
@@ -491,6 +547,7 @@ void cs_dialogEntry(const char* app,const char* id){
     g_signal_connect_swapped(generate,"clicked",G_CALLBACK(onGenerate),d);
     adw_entry_row_add_suffix(ADW_ENTRY_ROW(d->pwdRow),generate);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(pwdGroup),d->pwdRow);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(pwdGroup),strengthRow(d->pwdRow));
 
     GenParameter gen = {20,1,1,1,1};
     if(getGenParam(&gen) != 0 || gen.length <= 0){
@@ -765,6 +822,7 @@ void cs_dialogNewVault(void){
     d->pwdRow = passwordRow("Master password");
     d->confirmRow = passwordRow("Confirm master password");
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(pwdGroup),d->pwdRow);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(pwdGroup),strengthRow(d->pwdRow));
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(pwdGroup),d->confirmRow);
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page),ADW_PREFERENCES_GROUP(pwdGroup));
 
@@ -794,6 +852,7 @@ typedef struct{
     GtkWidget* confirmRow;
     GtkWidget* error;
     GtkWidget* changeButton;
+    int backupsFailed;          // une sauvegarde au moins garde l'ancien mot de passe
 }PasswordDialog;
 
 static void onPasswordChanged(CsStatus status,gpointer data){
@@ -803,7 +862,11 @@ static void onPasswordChanged(CsStatus status,gpointer data){
         gtk_widget_set_sensitive(d->changeButton,TRUE);
         return;
     }
-    cs_toast("Master password changed");
+    if(d->backupsFailed){
+        cs_toast("Master password changed, but some backups still use the old one");
+    }else{
+        cs_toast("Master password changed");
+    }
     adw_dialog_close(d->dialog);
 }
 
@@ -832,7 +895,7 @@ static void onChangePassword(PasswordDialog* d){
     gtk_editable_set_text(GTK_EDITABLE(d->confirmRow),"");
     setError(d->error,NULL);
     gtk_widget_set_sensitive(d->changeButton,FALSE);
-    cs_runChangePassword(password,onPasswordChanged,d);
+    cs_runChangePassword(password,&d->backupsFailed,onPasswordChanged,d);
 }
 
 void cs_dialogChangePassword(void){
@@ -843,7 +906,7 @@ void cs_dialogChangePassword(void){
     GtkWidget* page = adw_preferences_page_new();
     d->error = addErrorGroup(page);
     GtkWidget* currentGroup = adw_preferences_group_new();
-    char* description = g_strdup_printf("The vault “%s” will be encrypted again with the new password.",cs_sessionVault(G.session));
+    char* description = g_markup_printf_escaped("The vault “%s” and its backups will be encrypted again with the new password.",cs_sessionVault(G.session));
     adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(currentGroup),description);
     g_free(description);
     d->currentRow = passwordRow("Current master password");
@@ -854,6 +917,7 @@ void cs_dialogChangePassword(void){
     d->newRow = passwordRow("New master password");
     d->confirmRow = passwordRow("Confirm new master password");
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(newGroup),d->newRow);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(newGroup),strengthRow(d->newRow));
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(newGroup),d->confirmRow);
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page),ADW_PREFERENCES_GROUP(newGroup));
 
@@ -883,6 +947,7 @@ typedef struct{
     GtkWidget* defaultRow;
     GtkWidget* logRow;
     GtkWidget* vaultsFolderRow;     // sous-titre : dossier des vaults
+    GtkWidget* backupsRow;          // sauvegardes gardées par vault
     GtkWidget* logFileRow;          // sous-titre : fichier du journal des actions
     GtkWidget* fancyRow;
     GtkStringList* vaults;          // "None" puis les noms des vaults
@@ -1192,6 +1257,7 @@ static void onPrefsClosed(AdwDialog* dialog,PrefsDialog* d){
         conf.gen.lowercase = adw_switch_row_get_active(ADW_SWITCH_ROW(d->switchRows[1]));
         conf.gen.digits = adw_switch_row_get_active(ADW_SWITCH_ROW(d->switchRows[2]));
         conf.gen.symbols = adw_switch_row_get_active(ADW_SWITCH_ROW(d->switchRows[3]));
+        conf.backups = (int)adw_spin_row_get_value(ADW_SPIN_ROW(d->backupsRow));
         conf.log_action = adw_switch_row_get_active(ADW_SWITCH_ROW(d->logRow));
         conf.fancy = adw_switch_row_get_active(ADW_SWITCH_ROW(d->fancyRow));
     }
@@ -1233,6 +1299,7 @@ void cs_dialogPreferences(void){
         d->conf = (CShieldConf){0};
         d->conf.pbkdf2_iterations = 600000;
         d->conf.gen = (GenParameter){20,1,1,1,1};
+        d->conf.backups = 5;
     }
     if(d->conf.pbkdf2_iterations < 100000){
         d->conf.pbkdf2_iterations = 600000;
@@ -1315,6 +1382,8 @@ void cs_dialogPreferences(void){
     g_signal_connect_swapped(changeFolder,"clicked",G_CALLBACK(onChooseVaultsFolder),d);
     d->vaultsFolderRow = pathRow("Vaults folder",d->conf.vaults_dir_path,changeFolder);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(vaults),d->vaultsFolderRow);
+    d->backupsRow = spinRow("Backups per vault","One a day at most, 0 to turn them off",0,100,1,d->conf.backups);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(vaults),d->backupsRow);
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page),ADW_PREFERENCES_GROUP(vaults));
 
     GtkWidget* logging = adw_preferences_group_new();
@@ -1371,6 +1440,7 @@ void cs_dialogPreferences(void){
     g_signal_connect_swapped(d->clipboardRow,"notify::value",G_CALLBACK(saveGuiSettings),d);
     g_signal_connect_swapped(d->iterationsRow,"notify::value",G_CALLBACK(onConfChanged),d);
     g_signal_connect_swapped(d->lengthRow,"notify::value",G_CALLBACK(onConfChanged),d);
+    g_signal_connect_swapped(d->backupsRow,"notify::value",G_CALLBACK(onConfChanged),d);
     for(int i=0;i<4;i++){
         g_signal_connect(d->switchRows[i],"notify::active",G_CALLBACK(onSwitchToggled),d);
     }

@@ -16,6 +16,7 @@ int getVaultsPath(char** dest);
 int getErrorLogPath(char** dest);
 int getActionLoggerPath(char** dest);
 int getPBKDF2Iterations(int* dest);
+int getBackups(int* dest);
 int isActionLoggerActivated(void);
 int isValidPath(const char* path);                                   // forme du chemin (UTF-8), pas l'existence : 0 valide, 1 NULL, 2 trop long, 3 vide, 4 pas absolu, 5 caractère interdit
 int isFancyActivated(void);                                           // "fancy" de conf.json : 1 affichage en boîtes, 0 affichage simple, -1 erreur (error.log)

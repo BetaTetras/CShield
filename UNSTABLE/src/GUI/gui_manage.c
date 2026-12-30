@@ -1,5 +1,5 @@
 // Tout ce que la CLI sait faire en dehors des entrées une par une :
-//   vaults        rename, copy, decrypt (export), encrypt (import), remove, config --default_vault
+//   vaults        rename, copy, backups, restore, decrypt (export), encrypt (import), remove, config --default_vault
 //   application   dlt --app <app> sans --id (toutes ses entrées)
 //   outils        gen (générateur sans vault), log (journal des actions et des erreurs)
 // Les opérations qui demandent le mot de passe maître (PBKDF2) passent par cs_runWork : la fenêtre ne gèle pas.
@@ -87,10 +87,11 @@ static void onNameConfirm(NameDialog* d){
         return;
     }
     CsStatus status;
+    int backupsFailed = 0;
     if(d->copy){
         status = cs_vaultCopy(d->vault,name);
     }else{
-        status = cs_vaultRename(d->vault,name);
+        status = cs_vaultRename(d->vault,name,&backupsFailed);
     }
     if(status != CS_OK){
         cs_setError(d->error,cs_statusMessage(status));
@@ -104,6 +105,8 @@ static void onNameConfirm(NameDialog* d){
     char* message;
     if(d->copy){
         message = g_strdup_printf("“%s” duplicated as “%s”",d->vault,name);
+    }else if(backupsFailed){
+        message = g_strdup_printf("“%s” renamed to “%s”, but its backups kept the old name",d->vault,name);
     }else{
         message = g_strdup_printf("“%s” renamed to “%s”",d->vault,name);
     }
@@ -127,9 +130,9 @@ static void nameDialog(const char* vault,gboolean copy){
     GtkWidget* group = adw_preferences_group_new();
     char* description;
     if(copy){
-        description = g_strdup_printf("The copy of “%s” stays encrypted and opens with the same master password.",vault);
+        description = g_markup_printf_escaped("The copy of “%s” stays encrypted and opens with the same master password.",vault);
     }else{
-        description = g_strdup_printf("Only the name of “%s” changes: its master password and its entries stay the same.",vault);
+        description = g_markup_printf_escaped("Only the name of “%s” changes: its master password and its entries stay the same.",vault);
     }
     adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(group),description);
     g_free(description);
@@ -186,6 +189,246 @@ void cs_setDefaultVaultFromGui(const char* vault){
     }
     g_free(copy);
     cs_refreshVaultList();
+}
+
+/* ---------- Sauvegardes d'un vault (backups) ---------- */
+
+static void onRestoreClicked(GtkWidget* button,AdwDialog* dialog){
+    // Copies : les originaux sont libérés avec la fenêtre
+    char* vault = g_strdup(g_object_get_data(G_OBJECT(dialog),"vault"));
+    char* day = g_strdup(g_object_get_data(G_OBJECT(button),"day"));
+    adw_dialog_close(dialog);
+    cs_dialogRestoreBackup(vault,day);
+    g_free(vault);
+    g_free(day);
+}
+
+static void onBackupsPreferences(AdwDialog* dialog){
+    adw_dialog_close(dialog);
+    cs_dialogPreferences();
+}
+
+void cs_dialogBackups(const char* vault){
+    if(G.busy || vault == NULL){
+        return;
+    }
+
+    // 1. On lit le réglage et la liste des sauvegardes, de la plus récente à la plus ancienne
+    int kept = 0;
+    char* folder = NULL;
+    char** names = NULL;
+    size_t* sizes = NULL;
+    size_t count = 0;
+    if(getBackups(&kept) || getBackupsPathFromVaultName(&folder,vault) || getAllBackupsFromVault(folder,&names,&sizes,&count)){
+        cs_toast(cs_statusMessage(CS_ERR_SYSTEM));
+        free(folder);
+        return;
+    }
+    free(folder);
+
+    AdwDialog* dialog = adw_dialog_new();
+    g_object_set_data_full(G_OBJECT(dialog),"vault",g_strdup(vault),g_free);
+    adw_dialog_set_title(dialog,"Backups");
+    adw_dialog_set_content_width(dialog,460);
+    GtkWidget* view = adw_toolbar_view_new();
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(view),adw_header_bar_new());
+
+    if(count == 0){
+        // 2. Aucune sauvegarde : on dit pourquoi
+        GtkWidget* empty = adw_status_page_new();
+        gtk_widget_add_css_class(empty,"compact");
+        adw_status_page_set_icon_name(ADW_STATUS_PAGE(empty),"document-open-recent-symbolic");
+        if(kept > 0){
+            adw_status_page_set_title(ADW_STATUS_PAGE(empty),"No backup yet");
+            adw_status_page_set_description(ADW_STATUS_PAGE(empty),"A copy is made the first time you open this vault each day.");
+        }else{
+            adw_status_page_set_title(ADW_STATUS_PAGE(empty),"Backups are turned off");
+            GtkWidget* button = gtk_button_new_with_label("Preferences");
+            gtk_widget_add_css_class(button,"pill");
+            gtk_widget_set_halign(button,GTK_ALIGN_CENTER);
+            g_signal_connect_swapped(button,"clicked",G_CALLBACK(onBackupsPreferences),dialog);
+            adw_status_page_set_child(ADW_STATUS_PAGE(empty),button);
+        }
+        adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(view),empty);
+    }else{
+        // 3. Sinon une ligne par sauvegarde
+        GtkWidget* group = adw_preferences_group_new();
+        char* title = g_markup_escape_text(vault,-1);       // un nom de vault peut contenir "&"
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group),title);
+        g_free(title);
+        char* description;
+        if(kept == 0){
+            description = g_strdup("No new copy is made, but these ones can still be restored.");
+        }else if(kept == 1){
+            description = g_strdup("A copy is made the first time you open this vault each day, if it has changed. Only the last one is kept.");
+        }else{
+            description = g_strdup_printf("A copy is made the first time you open this vault each day, if it has changed. The last %d are kept.",kept);
+        }
+        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(group),description);
+        g_free(description);
+
+        GDate today;
+        g_date_clear(&today,1);
+        g_date_set_time_t(&today,time(NULL));               // date d'ici, comme le nom des sauvegardes
+        for(size_t i=0;i<count;i++){
+            char day[11];
+            g_snprintf(day,sizeof day,"%.10s",names[i]);    // sans ".cshield"
+            GDateYear year = (GDateYear)atoi(day);
+            GDateMonth month = (GDateMonth)atoi(day + 5);
+            GDateDay dayOfMonth = (GDateDay)atoi(day + 8);
+            if(!isValidDate(day) || !g_date_valid_dmy(dayOfMonth,month,year)){
+                continue;                                   // fichier mis là à la main : pas une vraie date
+            }
+
+            // "Today", "Yesterday" ou "9 days ago" (rien si la date est dans le futur)
+            GDate date;
+            g_date_clear(&date,1);
+            g_date_set_dmy(&date,dayOfMonth,month,year);
+            int age = g_date_days_between(&date,&today);
+            char* size = cs_formatSize((guint64)sizes[i]);
+            char* subtitle;
+            if(age == 0){
+                subtitle = g_strdup_printf("Today · %s",size);
+            }else if(age == 1){
+                subtitle = g_strdup_printf("Yesterday · %s",size);
+            }else if(age > 1){
+                subtitle = g_strdup_printf("%d days ago · %s",age,size);
+            }else{
+                subtitle = g_strdup(size);
+            }
+
+            char iso[32];
+            g_snprintf(iso,sizeof iso,"%sT00:00:00",day);
+            char* shown = cs_formatDate(iso,TRUE);
+            GtkWidget* row = adw_action_row_new();
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),shown);
+            adw_action_row_set_subtitle(ADW_ACTION_ROW(row),subtitle);
+
+            GtkWidget* button = gtk_button_new_with_label("Restore…");
+            char* tooltip = g_strdup_printf("Restore the backup of %s",shown);
+            gtk_widget_set_tooltip_text(button,tooltip);
+            gtk_widget_set_valign(button,GTK_ALIGN_CENTER);
+            g_object_set_data_full(G_OBJECT(button),"day",g_strdup(day),g_free);
+            g_signal_connect(button,"clicked",G_CALLBACK(onRestoreClicked),dialog);
+            adw_action_row_add_suffix(ADW_ACTION_ROW(row),button);
+            adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),row);
+
+            g_free(tooltip);
+            g_free(shown);
+            g_free(subtitle);
+            g_free(size);
+        }
+
+        if(kept == 0){
+            GtkWidget* banner = adw_banner_new("Backups are turned off");
+            adw_banner_set_button_label(ADW_BANNER(banner),"Preferences");
+            adw_banner_set_revealed(ADW_BANNER(banner),TRUE);
+            g_signal_connect_swapped(banner,"button-clicked",G_CALLBACK(onBackupsPreferences),dialog);
+            adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(view),banner);
+        }
+        GtkWidget* page = adw_preferences_page_new();
+        adw_preferences_page_add(ADW_PREFERENCES_PAGE(page),ADW_PREFERENCES_GROUP(group));
+        adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(view),page);
+    }
+
+    bt_deepFree(count,(void**)names);
+    free(sizes);
+    adw_dialog_set_child(dialog,view);
+    cs_presentDialog(dialog);
+}
+
+/* ---------- Restaurer une sauvegarde (restore) ---------- */
+
+typedef struct{
+    AdwDialog* dialog;
+    char* vault;
+    char* date;                 // "2026-12-30"
+    GtkWidget* pwdRow;
+    GtkWidget* error;
+    char* pwd;                  // copie pour le thread (effacée au retour)
+}RestoreDialog;
+
+static void freeRestoreDialog(gpointer p){
+    RestoreDialog* d = p;
+    cs_wipeAndFree(d->pwd);
+    g_free(d->vault);
+    g_free(d->date);
+    g_free(d);
+}
+
+static CsStatus restoreWork(gpointer data){
+    RestoreDialog* d = data;
+    return cs_vaultRestore(d->vault,d->date,d->pwd);
+}
+
+static void onRestored(CsStatus status,gpointer data){
+    RestoreDialog* d = data;
+    cs_wipeAndFree(d->pwd);
+    d->pwd = NULL;
+    if(status != CS_OK){
+        if(status == CS_ERR_NOT_FOUND){
+            cs_setError(d->error,"This backup no longer exists.");
+        }else{
+            cs_setError(d->error,cs_statusMessage(status));
+        }
+        if(status == CS_ERR_BAD_PASSWORD){
+            gtk_editable_set_text(GTK_EDITABLE(d->pwdRow),"");
+            gtk_widget_grab_focus(d->pwdRow);
+        }
+        return;
+    }
+    char* message = g_strdup_printf("“%s” restored",d->vault);
+    cs_toast(message);
+    g_free(message);
+    cs_refreshVaultList();
+    adw_dialog_close(d->dialog);
+}
+
+static void onRestore(RestoreDialog* d){
+    if(G.busy){
+        return;
+    }
+    const char* pwd = gtk_editable_get_text(GTK_EDITABLE(d->pwdRow));
+    if(pwd[0] == '\0'){
+        cs_setError(d->error,cs_statusMessage(CS_ERR_EMPTY_PASSWORD));
+        return;
+    }
+    cs_wipeAndFree(d->pwd);
+    d->pwd = g_strdup(pwd);
+    cs_setError(d->error,NULL);
+    cs_runWork(restoreWork,onRestored,d);
+}
+
+void cs_dialogRestoreBackup(const char* vault,const char* date){
+    if(G.busy || vault == NULL || date == NULL){
+        return;
+    }
+    RestoreDialog* d = g_new0(RestoreDialog,1);
+    d->vault = g_strdup(vault);
+    d->date = g_strdup(date);
+
+    GtkWidget* page = adw_preferences_page_new();
+    d->error = cs_addErrorGroup(page);
+    char iso[32];
+    g_snprintf(iso,sizeof iso,"%.10sT00:00:00",date);
+    char* day = cs_formatDate(iso,TRUE);
+    char* warning = g_strdup_printf("“%s” will be replaced by its backup of %s. Everything changed since then is lost.",vault,day);
+    addNote(page,warning,TRUE);
+    g_free(warning);
+    g_free(day);
+    GtkWidget* group = adw_preferences_group_new();
+    adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(group),"Enter the master password of this backup.");
+    d->pwdRow = cs_passwordRow("Master password");
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(group),d->pwdRow);
+    adw_preferences_page_add(ADW_PREFERENCES_PAGE(page),ADW_PREFERENCES_GROUP(group));
+
+    GtkWidget* button = NULL;
+    d->dialog = cs_formDialog("Restore Backup","Restore",&button,page);
+    makeDestructive(button);
+    g_object_set_data_full(G_OBJECT(d->dialog),"cs-data",d,freeRestoreDialog);
+    g_signal_connect_swapped(button,"clicked",G_CALLBACK(onRestore),d);
+    cs_presentDialog(d->dialog);
+    gtk_widget_grab_focus(d->pwdRow);
 }
 
 /* ---------- Exporter en JSON clair (decrypt) ---------- */
@@ -550,6 +793,7 @@ void cs_dialogImportVault(void){
     d->confirmRow = cs_passwordRow("Confirm master password");
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(vaultGroup),d->nameRow);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(vaultGroup),d->pwdRow);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(vaultGroup),cs_strengthRow(d->pwdRow));
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(vaultGroup),d->confirmRow);
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page),ADW_PREFERENCES_GROUP(vaultGroup));
 
@@ -587,6 +831,7 @@ typedef struct{
     char* pwd;
     char* newDefault;
     int notOverwritten;
+    int backupsFailed;
 }RemoveDialog;
 
 static void freeRemoveDialog(gpointer p){
@@ -602,7 +847,7 @@ static void freeRemoveDialog(gpointer p){
 
 static CsStatus removeWork(gpointer data){
     RemoveDialog* d = data;
-    return cs_vaultRemove(d->vault,d->pwd,d->newDefault,&d->notOverwritten);
+    return cs_vaultRemove(d->vault,d->pwd,d->newDefault,&d->notOverwritten,&d->backupsFailed);
 }
 
 static void onRemoved(CsStatus status,gpointer data){
@@ -627,7 +872,9 @@ static void onRemoved(CsStatus status,gpointer data){
     }
     cs_crashStep("vault '%s' deleted from the disk",d->vault);
     char* message;
-    if(d->notOverwritten){
+    if(d->backupsFailed){
+        message = g_strdup_printf("Vault “%s” deleted, but some of its backups could not be",d->vault);
+    }else if(d->notOverwritten){
         message = g_strdup_printf("Vault “%s” deleted, but it could not be overwritten first",d->vault);
     }else{
         message = g_strdup_printf("Vault “%s” safe-erased",d->vault);
@@ -676,8 +923,8 @@ void cs_dialogRemoveVault(const char* vault){
 
     GtkWidget* page = adw_preferences_page_new();
     d->error = cs_addErrorGroup(page);
-    char* warning = g_strdup_printf("“%s” will be overwritten, then deleted from this computer. Every password it holds "
-                                    "is lost for good: there is no way to get it back.",vault);
+    char* warning = g_strdup_printf("“%s” and its backups will be overwritten, then deleted from this computer. Every "
+                                    "password they hold is lost for good: there is no way to get it back.",vault);
     addNote(page,warning,TRUE);
     g_free(warning);
     GtkWidget* group = adw_preferences_group_new();
@@ -1100,7 +1347,7 @@ static char* logDate(const char* date){
         return g_strdup(date);
     }
     char iso[32];
-    g_snprintf(iso,sizeof iso,"%.10sT00:00:00Z",date);
+    g_snprintf(iso,sizeof iso,"%.10sT00:00:00",date);
     char* day = cs_formatDate(iso,TRUE);
     char* result = g_strdup_printf("%s · %.5s",day,date + 11);
     g_free(day);
@@ -1290,7 +1537,7 @@ static void setSince(LogDialog* d,const char* since){
         gtk_menu_button_set_label(d->sinceButton,"Any date");
     }else{
         char iso[32];
-        g_snprintf(iso,sizeof iso,"%sT00:00:00Z",since);
+        g_snprintf(iso,sizeof iso,"%sT00:00:00",since);
         char* day = cs_formatDate(iso,TRUE);
         char* label = g_strdup_printf("Since %s",day);
         gtk_menu_button_set_label(d->sinceButton,label);

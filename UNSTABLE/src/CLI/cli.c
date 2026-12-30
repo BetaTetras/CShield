@@ -71,6 +71,8 @@ static int cmdEncrypt(int argc,char* argv[],int pbkdf2Iterations);
 static int cmdRemove(int argc,char* argv[],int pbkdf2Iterations);
 static int cmdRename(int argc,char* argv[],int pbkdf2Iterations);
 static int cmdCopy(int argc,char* argv[],int pbkdf2Iterations);
+static int cmdBackups(int argc,char* argv[],int pbkdf2Iterations);
+static int cmdRestore(int argc,char* argv[],int pbkdf2Iterations);
 static int cmdConfig(int argc,char* argv[],int pbkdf2Iterations);
 static int cmdLog(int argc,char* argv[],int pbkdf2Iterations);
 
@@ -89,6 +91,8 @@ static const CShieldCommand commands[] = {
     {"remove",   NULL,  cmdRemove,   bt_printHelpVaults},
     {"rename",   NULL,  cmdRename,   bt_printHelpVaults},
     {"copy",     NULL,  cmdCopy,     bt_printHelpVaults},
+    {"backups",  NULL,  cmdBackups,  bt_printHelpVaults},
+    {"restore",  NULL,  cmdRestore,  bt_printHelpVaults},
     {"config",   NULL,  cmdConfig,   bt_printHelpConfig},
     {"log",      NULL,  cmdLog,      bt_printHelpLog},
 };
@@ -255,8 +259,11 @@ static int askNewPassword(char** dest,const char* context,const char* subContext
     snprintf(labelAgain,sizeof(labelAgain),"%s again",label);
 
     char* first = NULL;
+    if(bt_isFancy()){
+        printf("\n\n\n\033[3A");      // réserve 3 lignes sous la question pour la force du mot de passe
+    }
     bt_printPromptPassword(context,subContext,label);
-    int state = bt_fgetss(&first);
+    int state = bt_fgetss(&first,1);
     if(state != 0){
         printFgetssError(state);
         return 1;
@@ -264,7 +271,7 @@ static int askNewPassword(char** dest,const char* context,const char* subContext
 
     char* second = NULL;
     bt_printPromptPassword(context,subContext,labelAgain);
-    state = bt_fgetss(&second);
+    state = bt_fgetss(&second,0);
     if(state != 0){
         printFgetssError(state);
         nukeString(first,bt_strlen(first));
@@ -293,7 +300,7 @@ static int openVault(CShieldOpenedVault* v,const char* vaultName){
     newJsonNull(&v->root);
 
     bt_printPromptPassword(vaultName,NULL,"Master password");
-    int state = bt_fgetss(&v->pwd);
+    int state = bt_fgetss(&v->pwd,0);
     if(state != 0){
         printFgetssError(state);
         closeVault(v);
@@ -325,6 +332,11 @@ static int openVault(CShieldOpenedVault* v,const char* vaultName){
         closeVault(v);
         return 1;
     }
+
+    if(createBackup(vaultName)){
+        print_WRN("The backup of '%s' failed, reason is inside 'log/error.log'",vaultName);
+    }
+
     return 0;
 }
 
@@ -948,11 +960,12 @@ static int cmdPassword(int argc,char* argv[],int pbkdf2Iterations){
     }
 
     // 4. On demande le nouveau mot de passe (il remplace l'ancien dans v.pwd)
-    nukeString(v.pwd,bt_strlen(v.pwd));
-    free(v.pwd);
+    char* oldPwd = v.pwd;           // gardé pour rechiffrer les sauvegardes, effacé avant chaque return
     v.pwd = NULL;
     print_INF("Remember or write down your master key, if you lose it, NO RECOVERY IS POSSIBLE");
     if(askNewPassword(&v.pwd,vaultName,NULL,"New master password")){
+        nukeString(oldPwd,bt_strlen(oldPwd));
+        free(oldPwd);
         closeVault(&v);
         free(vaultName);
         return 1;
@@ -964,6 +977,8 @@ static int cmdPassword(int argc,char* argv[],int pbkdf2Iterations){
     v.encrypted = NULL;
     state = AES_GCM_Encrypt(&v.encrypted,&v.encryptedSize,v.decrypted,v.decryptedSize,v.pwd,pbkdf2Iterations);
     if(AES_GCM_Encrypt_returnCodeHandler(state)){
+        nukeString(oldPwd,bt_strlen(oldPwd));
+        free(oldPwd);
         closeVault(&v);
         free(vaultName);
         return 1;
@@ -971,6 +986,8 @@ static int cmdPassword(int argc,char* argv[],int pbkdf2Iterations){
 
     if(writeVault(v.encrypted,v.encryptedSize,v.path)){
         print_ERR(ERR_SYSTEM_MSG);
+        nukeString(oldPwd,bt_strlen(oldPwd));
+        free(oldPwd);
         closeVault(&v);
         free(vaultName);
         return 1;
@@ -978,6 +995,12 @@ static int cmdPassword(int argc,char* argv[],int pbkdf2Iterations){
 
     print_SUC("The password of the vault '%s' has been successfully changed",vaultName);
     bt_logAction(ACTION_VAULT_PWD,vaultName,1);
+
+    if(changePasswordBackups(vaultName,oldPwd,v.pwd,pbkdf2Iterations)){
+        print_WRN("Some backups of '%s' still use their old password, reason is inside 'log/error.log'",vaultName);
+    }
+    nukeString(oldPwd,bt_strlen(oldPwd));
+    free(oldPwd);
 
     closeVault(&v);
     free(vaultName);
@@ -1351,7 +1374,7 @@ static int cmdRemove(int argc,char* argv[],int pbkdf2Iterations){
     closeVault(&v);
 
     // 3. Confirmation
-    print_WRN("The vault '%s' will be safe-erased, NO RECOVERY POSSIBLE",argv[2]);
+    print_WRN("The vault '%s' and all its backups will be safe-erased, NO RECOVERY POSSIBLE",argv[2]);
     bt_printPromptConfirm("Accept",0);
     state = getValidation(0);
     if(state == 2){
@@ -1421,6 +1444,12 @@ static int cmdRemove(int argc,char* argv[],int pbkdf2Iterations){
     }
     bt_logVaultAction(ACTION_REMOVE,argv[2],NULL);
     print_SUC("The vault '%s' has been successfully safe-erased",argv[2]);
+
+    if(eraseAllBackups(argv[2])){
+        print_WRN("Some backups of '%s' could not be erased, reason is inside 'log/error.log'",argv[2]);
+    }else{
+        print_SUC("The backups of '%s' have been successfully safe-erased",argv[2]);
+    }
 
     // 6. Mise à jour de default_vault, seulement maintenant que le vault n'existe plus
     if(isDefault == 1){
@@ -1494,6 +1523,10 @@ static int cmdRename(int argc,char* argv[],int pbkdf2Iterations){
     bt_logVaultAction(ACTION_RENAME,argv[2],argv[3]);
     print_SUC("The vault '%s' has been successfully renamed to '%s'",argv[2],argv[3]);
 
+    if(renameBackups(argv[2],argv[3])){
+        print_WRN("The backups of '%s' could not be renamed, reason is inside 'log/error.log'",argv[2]);
+    }
+
     // Seulement maintenant que le fichier est renommé : sinon la conf pointerait vers un vault absent
     if(isDefault){
         if(setDefaultVault(argv[3])){
@@ -1551,6 +1584,104 @@ static int cmdCopy(int argc,char* argv[],int pbkdf2Iterations){
 
     bt_logVaultAction(ACTION_COPY,argv[2],argv[3]);
     print_SUC("The vault '%s' has been successfully copied to '%s'",argv[2],argv[3]);
+
+    return 0;
+}
+
+static int cmdRestore(int argc,char* argv[],int pbkdf2Iterations){
+    (void)pbkdf2Iterations;
+    // cshield restore <vault> <date>
+
+    if(argc != 4 || argv[2][0] == '\0'){
+        print_WRN("Wrong parameters, usage : cshield restore <vault> <date>");
+        return 1;
+    }
+    if(!isValidVaultName(argv[2])){
+        print_WRN("Invalid vault name '%s'",argv[2]);
+        return 1;
+    }
+    if(!isValidDate(argv[3])){
+        print_WRN("Invalid date '%s', should be 'YYYY-MM-DD'",argv[3]);
+        return 1;
+    }
+
+    char* pwd = NULL;
+    bt_printPromptPassword(argv[2],NULL,"Master password of the backup");
+    int state = bt_fgetss(&pwd,0);
+    if(state != 0){
+        printFgetssError(state);
+        return 1;
+    }
+    print_WRN("The vault '%s' will be replaced by its backup of %s, newer changes will be LOST",argv[2],argv[3]);
+    bt_printPromptConfirm("Accept",0);
+    state = getValidation(0);
+    if(state == 2){
+        print_WRN("Not a valid response (must answer 'Y' or 'N'), action canceled");
+        nukeString(pwd,bt_strlen(pwd));
+        free(pwd);
+        return 1;
+    }else if(state == 0){
+        print_INF("Action canceled");
+        nukeString(pwd,bt_strlen(pwd));
+        free(pwd);
+        return 1;
+    }
+
+    state = restorBackup(argv[2],argv[3],pwd);
+    nukeString(pwd,bt_strlen(pwd));
+    free(pwd);
+    if(state == 2){
+        print_WRN("No backup of '%s' on %s, see 'cshield backups %s'",argv[2],argv[3],argv[2]);
+        return 1;
+    }else if(state == 3){
+        print_WRN("Wrong password");
+        return 1;
+    }else if(state != 0){
+        print_ERR(ERR_SYSTEM_MSG);
+        return 1;
+    }
+    print_SUC("The vault '%s' has been successfully restored from its backup of %s",argv[2],argv[3]);
+    return 0;
+}
+static int cmdBackups(int argc,char* argv[],int pbkdf2Iterations){
+    (void)pbkdf2Iterations;
+
+    // cshield backups <vault name> : liste les sauvegardes. On ne vérifie pas que le vault existe : s'il est perdu, elles sont encore là
+    if(argc != 3 || argv[2][0] == '\0'){
+        print_WRN("Wrong parameters, usage : cshield backups <vault name>");
+        return 1;
+    }
+    if(!isValidVaultName(argv[2])){
+        print_WRN("Invalid vault name '%s'",argv[2]);
+        return 1;
+    }
+
+    // 1. Dossier des sauvegardes de ce vault
+    char* backupsPath = NULL;
+    if(getBackupsPathFromVaultName(&backupsPath,argv[2])){
+        print_ERR(ERR_SYSTEM_MSG);
+        return 1;
+    }
+
+    // 2. Nom et taille de chaque sauvegarde
+    char** listOfBackups = NULL;
+    size_t* sizes = NULL;
+    size_t nbOfBackups = 0;
+    if(getAllBackupsFromVault(backupsPath,&listOfBackups,&sizes,&nbOfBackups)){
+        print_ERR(ERR_SYSTEM_MSG);
+        free(backupsPath);
+        return 1;
+    }
+    free(backupsPath);
+
+    // 3. Affichage
+    int state = bt_boxBackups(argv[2],listOfBackups,sizes,nbOfBackups);
+    bt_deepFree(nbOfBackups,(void**)listOfBackups);
+    free(sizes);
+    if(state){
+        print_ERR("Something went wrong while printing bt_boxBackups");
+        return 1;
+    }
 
     return 0;
 }
@@ -2445,7 +2576,7 @@ static int setUp(void){
     }
     free(dir);
 
-    char conf_json[] = "{\"version\":" VERSION_CSHIELD_STR ",\"default_vault\":\"\",\"vaults_dir_path\":\"\",\"log_action\":false,\"log_action_path\":\"\",\"pbkdf2_iterations\":600000,\"fancy\":true,\"generator\":{\"length\":20,\"uppercase\":true,\"lowercase\":true,\"digits\":true,\"symbols\":true}}";   // tableau (initCson écrit dedans), taille calculée par le compilateur
+    char conf_json[] = "{\"version\":" VERSION_CSHIELD_STR ",\"default_vault\":\"\",\"vaults_dir_path\":\"\",\"log_action\":false,\"log_action_path\":\"\",\"pbkdf2_iterations\":600000,\"fancy\":true,\"backups\":5,\"generator\":{\"length\":20,\"uppercase\":true,\"lowercase\":true,\"digits\":true,\"symbols\":true}}";   // tableau (initCson écrit dedans), taille calculée par le compilateur
     JsonValue conf_v = initCson(conf_json);
     if(conf_v.type == JSON_ERROR){
         LOG_ERROR("Something went wrong during the initialisation of a JsonValue");

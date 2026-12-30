@@ -110,17 +110,21 @@ static void updateAccent(void){
     const char* bg = "#1c7c65";         // thème clair
     const char* text = "#16654f";
     const char* fg = "#ffffff";
+    // Force du mot de passe (strengthRow, gui_dialogs.c) : teintes foncées, lisibles sur fond blanc
+    const char* strength = ".cs-weak{color:#c81e1e;}.cs-medium{color:#b45309;}.cs-strong{color:#15803d;}.cs-extreme{color:#1d4ed8;}";
     if(dark){
         bg = "#4fd1b4";
         text = "#4fd1b4";
         fg = "#0f2620";
+        // Mêmes couleurs que printScore (bt_password.c) dans la CLI
+        strength = ".cs-weak{color:#f87171;}.cs-medium{color:#fb923c;}.cs-strong{color:#4ade80;}.cs-extreme{color:#60a5fa;}";
     }
     char* css = NULL;
     // libadwaita 1.6 a remplacé les couleurs nommées par des variables CSS
     if(adw_get_major_version() > 1 || adw_get_minor_version() >= 6){
-        css = g_strdup_printf(":root{--accent-bg-color:%s;--accent-color:%s;--accent-fg-color:%s;}",bg,text,fg);
+        css = g_strdup_printf(":root{--accent-bg-color:%s;--accent-color:%s;--accent-fg-color:%s;}%s",bg,text,fg,strength);
     }else{
-        css = g_strdup_printf("@define-color accent_bg_color %s;@define-color accent_color %s;@define-color accent_fg_color %s;",bg,text,fg);
+        css = g_strdup_printf("@define-color accent_bg_color %s;@define-color accent_color %s;@define-color accent_fg_color %s;%s",bg,text,fg,strength);
     }
     gtk_css_provider_load_from_string(accentProvider,css);
     g_free(css);
@@ -198,6 +202,8 @@ typedef struct{
     int iterations;
     CsSession* session;
     CsStatus status;
+    gboolean todayFailed;       // vault ouvert, mais sa copie du jour a raté
+    int* backupsFailed;         // JOB_CHANGE_PWD : voir cs_sessionChangePassword
     CsJobDone done;
     CsWork work;
     gpointer data;
@@ -244,12 +250,16 @@ static void runJobThread(GTask* task,gpointer source,gpointer taskData,GCancella
     switch(job->kind){
         case JOB_OPEN:
             job->status = cs_sessionOpen(job->vault,job->pwd,&job->session);
+            // Copie du jour, avant toute modification. Si elle rate, le vault s'ouvre quand même
+            if(job->status == CS_OK && createBackup(job->vault) != 0){
+                job->todayFailed = TRUE;
+            }
             break;
         case JOB_SAVE:
             job->status = cs_sessionSave(job->session,job->iterations);
             break;
         case JOB_CHANGE_PWD:
-            job->status = cs_sessionChangePassword(job->session,job->pwd,job->iterations);
+            job->status = cs_sessionChangePassword(job->session,job->pwd,job->iterations,job->backupsFailed);
             break;
         case JOB_CREATE_AND_OPEN:
             job->status = cs_vaultCreate(job->vault,job->pwd,job->iterations);
@@ -276,6 +286,9 @@ static void onJobFinished(GObject* source,GAsyncResult* result,gpointer userData
     if(job->kind == JOB_OPEN){
         onOpened(job->status,job->session);
         job->session = NULL;
+        if(job->todayFailed){
+            cs_toast("Today's backup could not be made. Details are in log/error.log.");
+        }
     }else if(job->kind == JOB_CREATE_AND_OPEN){
         // Le dialogue de création affiche l'erreur s'il y en a une, ou se ferme ; puis le vault s'ouvre
         if(job->done != NULL){
@@ -315,11 +328,12 @@ void cs_runSave(CsJobDone done,gpointer data){
     startJob(job);
 }
 
-void cs_runChangePassword(char* newPassword,CsJobDone done,gpointer data){
+void cs_runChangePassword(char* newPassword,int* backupsFailed,CsJobDone done,gpointer data){
     CsJob* job = g_new0(CsJob,1);
     job->kind = JOB_CHANGE_PWD;
     job->session = G.session;
     job->pwd = newPassword;
+    job->backupsFailed = backupsFailed;
     job->iterations = G.pbkdf2Iterations;
     job->done = done;
     job->data = data;
@@ -367,7 +381,7 @@ static void onVaultActivated(AdwActionRow* row,gpointer data){
 /* Taille d'un fichier en anglais, unités de 1000 comme g_format_size. Pas g_format_size : elle se traduit
    dans la langue du système ("octets") et met une virgule décimale en français. Calcul en entiers : pas de printf
    de flottant, donc pas de dépendance à la locale. À libérer avec g_free. */
-static char* formatSize(guint64 bytes){
+char* cs_formatSize(guint64 bytes){
     if(bytes < 1000){
         if(bytes == 1){
             return g_strdup("1 byte");
@@ -393,7 +407,7 @@ static void appendVaultItem(GMenu* menu,const char* label,const char* action,con
     g_object_unref(item);
 }
 
-// Bouton "⋮" d'un vault : tout ce que font rename, copy, decrypt, remove et config --default_vault
+// Bouton "⋮" d'un vault : tout ce que font rename, copy, backups, restore, decrypt, remove et config --default_vault
 static GtkWidget* vaultMenuButton(const char* vault,gboolean isDefault){
     GMenu* menu = g_menu_new();
     GMenu* manage = g_menu_new();
@@ -404,6 +418,7 @@ static GtkWidget* vaultMenuButton(const char* vault,gboolean isDefault){
     }
     g_menu_append_section(menu,NULL,G_MENU_MODEL(manage));
     GMenu* data = g_menu_new();
+    appendVaultItem(data,"Backups…","app.vault-backups",vault);
     appendVaultItem(data,"Export as JSON…","app.vault-export",vault);
     g_menu_append_section(menu,NULL,G_MENU_MODEL(data));
     GMenu* danger = g_menu_new();
@@ -445,7 +460,7 @@ void cs_refreshVaultList(void){
         GtkWidget* row = adw_action_row_new();
         adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row),FALSE);
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),names[i]);
-        char* size = formatSize((guint64)sizes[i]);
+        char* size = cs_formatSize((guint64)sizes[i]);
         adw_action_row_set_subtitle(ADW_ACTION_ROW(row),size);
         g_free(size);
 
@@ -936,6 +951,8 @@ static void onVaultAction(GSimpleAction* action,GVariant* parameter,gpointer dat
         cs_dialogRenameVault(vault);
     }else if(g_strcmp0(name,"vault-copy") == 0){
         cs_dialogCopyVault(vault);
+    }else if(g_strcmp0(name,"vault-backups") == 0){
+        cs_dialogBackups(vault);
     }else if(g_strcmp0(name,"vault-export") == 0){
         cs_dialogExportVault(vault);
     }else if(g_strcmp0(name,"vault-remove") == 0){
@@ -955,7 +972,8 @@ static void addActions(void){
         g_action_map_add_action(G_ACTION_MAP(G.app),G_ACTION(action));
         g_object_unref(action);
     }
-    static const char* vaultActions[] = {"vault-rename","vault-copy","vault-export","vault-remove","vault-default"};
+    static const char* vaultActions[] = {"vault-rename","vault-copy","vault-backups","vault-export","vault-remove",
+                                         "vault-default"};
     for(size_t i=0;i<G_N_ELEMENTS(vaultActions);i++){
         GSimpleAction* action = g_simple_action_new(vaultActions[i],G_VARIANT_TYPE_STRING);
         g_signal_connect(action,"activate",G_CALLBACK(onVaultAction),NULL);

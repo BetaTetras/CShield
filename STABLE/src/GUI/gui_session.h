@@ -47,8 +47,9 @@ int cs_sessionCheckPassword(const CsSession* s,const char* password);
 // depuis la dernière lecture ou écriture de cette session : rien n'est écrasé.
 CsStatus cs_sessionSave(CsSession* s,int pbkdf2Iterations);
 
-// Change le mot de passe maître et réécrit le vault. En cas d'échec, l'ancien mot de passe reste en place.
-CsStatus cs_sessionChangePassword(CsSession* s,const char* newPassword,int pbkdf2Iterations);
+// Change le mot de passe maître et réécrit le vault, puis ses sauvegardes. En cas d'échec, l'ancien mot de passe reste en place.
+// *backupsFailed (si non NULL) : 1 si au moins une sauvegarde garde l'ancien mot de passe (le vault, lui, est bien changé).
+CsStatus cs_sessionChangePassword(CsSession* s,const char* newPassword,int pbkdf2Iterations,int* backupsFailed);
 
 // Point de retour avant une modification en plusieurs étapes (modEntry fait une seule action par appel) :
 // cs_sessionSnapshot garde une copie du vault en mémoire, cs_sessionRollback la remet en place, cs_sessionDropSnapshot l'efface.
@@ -88,16 +89,22 @@ CsStatus cs_vaultImport(const char* jsonPath,const char* vault,const char* passw
 // encrypt -e : écrase le fichier JSON en clair puis le supprime. 0 OK, 1 toujours là, 2 supprimé sans écrasement complet.
 int cs_eraseJsonFile(const char* jsonPath);
 
-// remove : vérifie le mot de passe (en mémoire), écrase puis supprime le vault. S'il était le vault par défaut,
+// remove : vérifie le mot de passe (en mémoire), écrase puis supprime le vault et ses sauvegardes. S'il était le vault par défaut,
 // newDefault devient le nouveau ("" ou NULL : plus de vault par défaut) ; ignoré sinon.
 // *notOverwritten (si non NULL) : 1 si le fichier a été supprimé sans écrasement complet.
-CsStatus cs_vaultRemove(const char* vault,const char* password,const char* newDefault,int* notOverwritten);
+// *backupsFailed (si non NULL) : 1 si au moins une sauvegarde n'a pas pu être effacée.
+CsStatus cs_vaultRemove(const char* vault,const char* password,const char* newDefault,int* notOverwritten,int* backupsFailed);
 
-// rename : renomme le fichier, puis default_vault s'il pointait dessus.
-CsStatus cs_vaultRename(const char* oldName,const char* newName);
+// rename : renomme le fichier et ses sauvegardes, puis default_vault s'il pointait dessus.
+// *backupsFailed (si non NULL) : 1 si les sauvegardes sont restées à l'ancien nom.
+CsStatus cs_vaultRename(const char* oldName,const char* newName,int* backupsFailed);
 
 // copy : copie le fichier chiffré tel quel (la copie s'ouvre avec le même mot de passe).
 CsStatus cs_vaultCopy(const char* vault,const char* newName);
+
+// restore : remplace le vault par sa sauvegarde du jour date ("2026-12-30"), qui doit s'ouvrir avec password.
+// CS_ERR_NOT_FOUND : pas de sauvegarde ce jour-là. Sauf CS_OK, le vault n'est pas modifié.
+CsStatus cs_vaultRestore(const char* vault,const char* date,const char* password);
 
 /* ---------- Chemins de conf.json (cshield config --vaults_dir_path / --log_action_path) ---------- */
 

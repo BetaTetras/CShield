@@ -1,3 +1,7 @@
+#ifndef _WIN32
+    #define _DEFAULT_SOURCE     // fileno et fsync, cachés par -std=c11
+#endif
+
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -7,6 +11,9 @@
 
 #ifdef _WIN32
     #include <windows.h>
+    #include <io.h>
+#else
+    #include <unistd.h>
 #endif
 
 #include "cson.h"
@@ -272,6 +279,23 @@ int writeVault(const uint8_t* src,const size_t size,const char* path){
         free(pathTmp);
         return 1;
     }
+
+    // Force l'écriture sur le disque AVANT le renommage : sinon une coupure de courant peut laisser un vault vide
+    int syncState = fflush(f);
+    if(syncState == 0){
+        #ifdef _WIN32
+            syncState = _commit(_fileno(f));
+        #else
+            syncState = fsync(fileno(f));
+        #endif
+    }
+    if(syncState != 0){
+        LOG_ERROR(strerror(errno));
+        fclose(f);
+        remove(pathTmp);
+        free(pathTmp);
+        return 1;
+    }
     
     if(fclose(f) != 0){
         LOG_ERROR(strerror(errno));
@@ -299,6 +323,38 @@ int writeVault(const uint8_t* src,const size_t size,const char* path){
     #endif
 
     free(pathTmp);
+    return 0;
+}
+
+int compareVault(const char* vaultPath1,const char* vaultPath2){
+    uint8_t* vault1_b = NULL;
+    size_t vault1_size = 0;
+
+    uint8_t* vault2_b = NULL;
+    size_t vault2_size = 0;
+
+    if(readVault(&vault1_b,&vault1_size,vaultPath1) || readVault(&vault2_b,&vault2_size,vaultPath2)){
+        free(vault1_b);
+        LOG_ERROR("Something when wrong while reading an vault");
+        return -1;
+    }
+
+    if(vault1_size != vault2_size){
+        free(vault1_b);
+        free(vault2_b);
+        return 1;
+    }
+
+    for(size_t i=0;i<vault1_size;i++){
+        if(vault1_b[i] != vault2_b[i]){
+            free(vault1_b);
+            free(vault2_b);
+            return 1;
+        }
+    }
+
+    free(vault1_b);
+    free(vault2_b);
     return 0;
 }
 
@@ -337,6 +393,7 @@ int eraseVault(const char* path){
     if(!overwriteOK){
         LOG_ERROR("Error while overwriting the file before removing it");
     }
+
     if(fclose(f) != 0){
         overwriteOK = 0;
     }
