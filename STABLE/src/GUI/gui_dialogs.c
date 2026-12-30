@@ -531,10 +531,8 @@ void cs_dialogEntry(const char* app,const char* id){
     d->nameGroup = adw_preferences_group_new();
     d->appRow = entryRow("Application");
     d->idRow = entryRow("ID");
-    d->linkRow = entryRow("Link (e.g. youtube.com)");
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(d->nameGroup),d->appRow);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(d->nameGroup),d->idRow);
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(d->nameGroup),d->linkRow);
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page),ADW_PREFERENCES_GROUP(d->nameGroup));
 
     GtkWidget* pwdGroup = adw_preferences_group_new();
@@ -592,7 +590,9 @@ void cs_dialogEntry(const char* app,const char* id){
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page),ADW_PREFERENCES_GROUP(pwdGroup));
 
     GtkWidget* moreGroup = adw_preferences_group_new();
-    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(moreGroup),"Tags and Note");
+    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(moreGroup),"Link, Tags and Note");
+    d->linkRow = entryRow("Link (e.g. youtube.com)");
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(moreGroup),d->linkRow);
     d->tagsRow = entryRow("Tags, separated by commas");
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(moreGroup),d->tagsRow);
     GtkWidget* noteView = gtk_text_view_new();
