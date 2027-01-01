@@ -13,7 +13,7 @@
 
 **[⬇️ Download the latest version](https://github.com/BetaTetras/CShield/releases/latest)** for Windows or Linux
 
-https://github.com/user-attachments/assets/84a30e70-4228-4733-af8b-f2edbb00e592
+https://github.com/user-attachments/assets/1edd53b6-e27e-4d15-948e-8a5eb8b8afec
 
 *Music: [Nassau of Lyrailie](https://www.youtube.com/watch?v=ECkSkq0dRmo)*
 
