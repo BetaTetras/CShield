@@ -148,7 +148,7 @@ cshield gen --length 32                         # génère un mot de passe
 
 Avec beaucoup d'entrées, les tags permettent de retrouver vite les bonnes. Par exemple, `cshield shw --tags gaming` :
 
-<p align="center"><img src="docs/images/terminal.png" width="700" alt="cshield shw --tags gaming : un tableau avec les 9 entrées qui ont ce tag"></p>
+<p align="center"><img src="docs/images/terminal.png" width="800" alt="cshield shw --tags gaming : un tableau avec les 9 entrées qui ont ce tag"></p>
 
 ### Les commandes :
 | **Commande**                      | **Ce qu'elle fait**                                           |

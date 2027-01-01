@@ -148,7 +148,7 @@ cshield gen --length 32                         # generate a password
 
 With many entries, tags find the right ones quickly. For example, `cshield shw --tags gaming`:
 
-<p align="center"><img src="docs/images/terminal.png" width="700" alt="cshield shw --tags gaming: a table with the 9 entries that have this tag"></p>
+<p align="center"><img src="docs/images/terminal.png" width="800" alt="cshield shw --tags gaming: a table with the 9 entries that have this tag"></p>
 
 ### The commands:
 | **Command**                       | **What it does**                                              |
