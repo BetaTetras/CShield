@@ -1,7 +1,7 @@
 # 📦 | Installateur Windows de CShield UNSTABLE
 
 Le GUI (`cshield-gui.exe`) utilise GTK 4 et libadwaita. La CLI (`cshield.exe`) et le cœur restent sans dépendance.
-L'installateur (~20 Mo, ~66 Mo une fois installé) contient les deux exe, les DLL de GTK et leurs licences.
+L'installateur (~20 Mo, ~64 Mo une fois installé) contient les deux exe, les DLL de GTK et leurs licences.
 
 ## 🔧 | 1. Une seule fois : les outils
 

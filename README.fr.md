@@ -91,7 +91,7 @@ Quand tu changes un mot de passe, l'ancien n'est pas perdu. `cshield shw --histo
 | [📝] *Entrées*                                                                   |             |
 | **Entrées par application et identifiant** (login, mail...), avec des **tags** et une **note** | `v0.1` |
 | **Lien** dans chaque entrée (`youtube.com`) avec `--link` : cherche-le, copie-le, ouvre-le dans le navigateur depuis l'interface | `v0.5` |
-| **Ajouter / modifier / supprimer** avec `crt`, `mdf`, `dlt` : mot de passe, note, tags, renommer une application ou un identifiant, supprimer une entrée ou une application entière | `v0.1` |
+| **Ajouter / modifier / supprimer** avec `crt`, `mdf`, `dlt` : mot de passe, lien, note, tags, renommer une application ou un identifiant, supprimer une entrée ou une application entière | `v0.1` |
 | **Historique des mots de passe** : chaque ancien mot de passe est gardé avec sa date (`shw --history`) | `v0.1` |
 | [🔎] *Recherche & affichage*                                                     |             |
 | **Recherche** par tags (`shw --tags`) ou par mots partout (`shw --search`), avec `--and` / `--or` | `v0.1` |

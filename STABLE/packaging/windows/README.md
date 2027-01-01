@@ -1,7 +1,7 @@
 # 📦 | Installateur Windows de CShield STABLE
 
 Le GUI (`cshield-gui.exe`) utilise GTK 4 et libadwaita. La CLI (`cshield.exe`) et le cœur utilisent OpenSSL (`libcrypto`) et yyjson (compilé dans les exe).
-L'installateur (~21 Mo, ~71 Mo une fois installé) contient les deux exe, les DLL de GTK et d'OpenSSL, et leurs licences.
+L'installateur (~21 Mo, ~70 Mo une fois installé) contient les deux exe, les DLL de GTK et d'OpenSSL, et leurs licences.
 
 ## 🔧 | 1. Une seule fois : les outils
 

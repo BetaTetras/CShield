@@ -37,9 +37,10 @@ cp cshield-gui.exe cshield.exe "$OUT/"
 # ("cshield-gui.exe+0x1a2b3") se relit avec : addr2line -f -e cshield-gui.exe 0x14001a2b3 (0x140000000 + décalage)
 strip --strip-debug "$OUT"/*.exe
 
-# 1. Lecteurs d'images de gdk-pixbuf (SVG, PNG...)
+# 1. Lecteurs d'images de gdk-pixbuf : seulement SVG et PNG, les seuls formats de CShield.
+#    Les autres (AVIF, JPEG XL...) ajoutaient de grosses DLL pour rien.
 mkdir -p "$OUT/$PIXBUF/loaders"
-cp "$PREFIX/$PIXBUF"/loaders/*.dll "$OUT/$PIXBUF/loaders/"
+cp "$PREFIX/$PIXBUF"/loaders/{pixbufloader_svg,libpixbufloader-png}.dll "$OUT/$PIXBUF/loaders/"
 
 # 2. DLL : celles des deux exe et des lecteurs d'images. ldd donne déjà toutes les dépendances, en cascade.
 #    On ne garde que celles de MSYS2 (pas celles de Windows).

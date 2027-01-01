@@ -91,7 +91,7 @@ When you change a password, the old one is not lost. `cshield shw --history` sho
 | [📝] *Entries*                                                                   |             |
 | **Entries by application and ID** (login, mail...), with **tags** and a **note** | `v0.1`      |
 | **Link** in each entry (`youtube.com`) with `--link`: search it, copy it, open it in the browser from the interface | `v0.5` |
-| **Add / modify / delete** with `crt`, `mdf`, `dlt`: password, note, tags, rename an application or an ID, delete an entry or a whole application | `v0.1` |
+| **Add / modify / delete** with `crt`, `mdf`, `dlt`: password, link, note, tags, rename an application or an ID, delete an entry or a whole application | `v0.1` |
 | **Password history**: every old password is kept with its date (`shw --history`) | `v0.1`      |
 | [🔎] *Search & display*                                                          |             |
 | **Search** by tags (`shw --tags`) or by words everywhere (`shw --search`), with `--and` / `--or` | `v0.1` |
