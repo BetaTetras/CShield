@@ -3,7 +3,8 @@
 ![Badge License](https://img.shields.io/badge/License%20:-MIT-darkblue?style=plastic)
 ![Badge Version](https://img.shields.io/badge/Version%20:-v0.5-lime?style=plastic)
 ![Badge OS](https://img.shields.io/badge/OS%20:-LINUX%20%7C%20WINDOWS-blue?style=plastic)
-![Badge Status](https://img.shields.io/badge/Status%20%3A-Beta-orange?style=plastic)
+[![Badge OpenSSL](https://img.shields.io/badge/Crypto%20:-OpenSSL-darkred?style=plastic)](https://github.com/openssl/openssl)
+[![Badge yyjson](https://img.shields.io/badge/JSON%20:-yyjson-green?style=plastic)](https://github.com/ibireme/yyjson)
 
 ![CShield: your passwords, fast and safe](docs/images/banner.png)
 
